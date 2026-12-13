@@ -128,3 +128,64 @@ jobs:
 
           - Full build log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             fm1-companion-debug.apk
+
+  device-smoke:
+    name: Install and launch on an emulator (adb)
+    runs-on: ubuntu-latest
+    needs: build
+    # Booting an emulator costs ~10 minutes: run it for main and manual runs,
+    # not for every pull request.
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - name: Download the APK
+        uses: actions/download-artifact@v4
+        with:
+          name: fm1-companion-debug
+          path: apk
+
+      # GitHub's Linux runners expose KVM; the emulator needs the device node
+      # to be accessible for hardware acceleration.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Boot the emulator, install and launch with adb
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: >-
+            -no-snapshot -no-window -gpu swiftshader_indirect
+            -noaudio -no-boot-anim
+          script: |
+            set -euo pipefail
+            APK="$(find apk -name '*.apk' -print -quit)"
+            test -n "$APK"
+            adb wait-for-device
+            adb install -r "$APK"
+            adb shell am start -W -n com.thefirmwarehub.fm1.debug/com.thefirmwarehub.fm1.MainActivity
+            sleep 8
+            # The process must still exist after launch: a startup crash fails here.
+            adb shell pidof com.thefirmwarehub.fm1.debug
+            adb exec-out screencap -p > launched.png
+            adb logcat -d > logcat.txt || true
+
+      - name: Upload the on-device evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-smoke
+          path: |
+            launched.png
+            logcat.txt
+          if-no-files-found: ignore
+          retention-days: 14

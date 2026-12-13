@@ -13,6 +13,7 @@ pull request to `main`, and on demand from the Actions tab.
 | Analyse | `android analyze <apk> --analysis basic` | The produced APK is well formed (manifest, DEX, resources, native libs). |
 | Upload | `actions/upload-artifact@v4` | The APK and test reports are downloadable from the run. |
 | Prerelease | `gh release create debug-<n> --prerelease` | Every build of `main` publishes the debug APK as a numbered GitHub prerelease (pull requests only upload the artifact). |
+| Device smoke | `adb install` + `am start` on an emulator | The APK installs and launches without crashing; a screenshot and logcat are uploaded (main and manual runs, not pull requests). |
 
 The prerelease job needs `contents: write` and runs only after the build job
 passes; it tags the exact commit with `debug-<run number>` and attaches
