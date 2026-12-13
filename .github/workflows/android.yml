@@ -96,6 +96,11 @@ jobs:
       contents: write
 
     steps:
+      # gh resolves --target through git, so the job needs the repository even
+      # though it only touches the downloaded APK.
+      - name: Check out
+        uses: actions/checkout@v4
+
       - name: Download the APK
         uses: actions/download-artifact@v4
         with:
@@ -109,6 +114,10 @@ jobs:
         run: |
           APK="$(find apk -name '*.apk' -print -quit)"
           test -n "$APK"
+          cp "$APK" fm1-companion-debug.apk
+          # A re-run of the workflow keeps its run number: replace the stale
+          # release (and tag) instead of failing on the existing one.
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" \
             --prerelease \
             --title "FM-1 Companion debug build #$GITHUB_RUN_NUMBER" \
@@ -118,4 +127,4 @@ jobs:
           Install it straight on a phone (Settings → allow unknown apps), then plug the FM-1 in over USB-C.
 
           - Full build log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            "$APK"
+            fm1-companion-debug.apk

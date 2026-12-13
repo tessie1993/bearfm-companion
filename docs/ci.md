@@ -15,8 +15,11 @@ pull request to `main`, and on demand from the Actions tab.
 | Prerelease | `gh release create debug-<n> --prerelease` | Every build of `main` publishes the debug APK as a numbered GitHub prerelease (pull requests only upload the artifact). |
 
 The prerelease job needs `contents: write` and runs only after the build job
-passes; it tags the exact commit with `debug-<run number>` and attaches the APK,
-so a phone can install a build straight from the Releases page.
+passes; it tags the exact commit with `debug-<run number>` and attaches
+`fm1-companion-debug.apk`, so a phone can install a build straight from the
+Releases page. It checks the repository out first because `gh` resolves
+`--target` through git, and it deletes a stale `debug-<n>` release before
+creating one, so re-running a workflow is safe.
 
 The SDK packages are installed through the Android CLI itself:
 
