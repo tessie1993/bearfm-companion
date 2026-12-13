@@ -11,6 +11,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,11 +39,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontFamily
@@ -95,6 +103,40 @@ val Fm1Scheme = darkColorScheme(
     error = Fm1.Red,
 )
 
+/** The rack's backdrop: a deep gradient with two faint accent glows. */
+@Composable
+fun RackBackground(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Fm1.Ground, Color(0xFF0C141B), Color(0xFF0A0E13)),
+            ),
+        )
+        val cyanCenter = Offset(size.width * 0.15f, size.height * 0.04f)
+        val cyanRadius = size.width * 0.75f
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Fm1.Cyan.copy(alpha = 0.07f), Color.Transparent),
+                center = cyanCenter,
+                radius = cyanRadius,
+            ),
+            radius = cyanRadius,
+            center = cyanCenter,
+        )
+        val violetCenter = Offset(size.width * 0.92f, size.height * 0.34f)
+        val violetRadius = size.width * 0.65f
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Fm1.Violet.copy(alpha = 0.06f), Color.Transparent),
+                center = violetCenter,
+                radius = violetRadius,
+            ),
+            radius = violetRadius,
+            center = violetCenter,
+        )
+    }
+}
+
 /**
  * A firmware-style module card: title, optional subtitle, a status LED and the
  * module's controls. [running] draws the firmware's Running/Stopped pill.
@@ -116,40 +158,48 @@ fun ModuleCard(
         color = Fm1.Panel,
         border = androidx.compose.foundation.BorderStroke(1.dp, Fm1.Line),
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(9.dp)
-                        .background(accent, RoundedCornerShape(2.dp)),
-                )
-                Spacer(Modifier.width(7.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        title.uppercase(),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.1.sp,
-                        color = Fm1.Text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+        Box(
+            Modifier.background(
+                Brush.verticalGradient(
+                    listOf(accent.copy(alpha = 0.08f), Color.Transparent, Color.Transparent),
+                ),
+            ),
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .background(accent, RoundedCornerShape(2.dp)),
                     )
-                    if (subtitle != null) {
+                    Spacer(Modifier.width(7.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            color = Fm1.TextDim,
+                            title.uppercase(),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp,
+                            color = Fm1.Text,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (subtitle != null) {
+                            Text(
+                                subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                color = Fm1.TextDim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
+                    if (running != null) StatusPill(running, runningLabel)
+                    trailing?.invoke()
                 }
-                if (running != null) StatusPill(running, runningLabel)
-                trailing?.invoke()
+                Spacer(Modifier.height(10.dp))
+                content()
             }
-            Spacer(Modifier.height(10.dp))
-            content()
         }
     }
 }
@@ -407,6 +457,148 @@ fun LedMeter(
                         if (i < lit) color else Fm1.Line,
                         RoundedCornerShape(1.dp),
                     ),
+            )
+        }
+    }
+}
+
+/**
+ * A 3D waterfall wavetable: [frames] single-cycle slices stacked in
+ * perspective, each morphing its harmonic emphasis across the six operator
+ * [levels] of the current voice. The phase drifts slowly, so the surface
+ * breathes while you edit.
+ */
+@Composable
+fun Wavetable3D(
+    levels: IntArray,
+    modifier: Modifier = Modifier,
+    frames: Int = 12,
+) {
+    val transition = rememberInfiniteTransition(label = "wavetable")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "phase",
+    )
+    Canvas(modifier) {
+        val steps = 110
+        val count = frames.coerceIn(3, 24)
+        val weights = FloatArray(6) { levels.getOrElse(it) { 0 }.coerceIn(0, 99) / 99f }
+        for (f in 0 until count) {
+            val t = f / (count - 1f)
+            val color = wavetableColor(t)
+            val baseY = size.height * (0.12f + 0.68f * t)
+            val ampY = size.height * (0.20f - 0.06f * t)
+            val x0 = size.width * (0.07f + 0.07f * (1f - t))
+            val x1 = size.width * (0.93f - 0.07f * (1f - t))
+            val center = t * 5f
+            val amps = FloatArray(6) { k ->
+                val d = k - center
+                weights[k] * kotlin.math.exp(-(d * d) / 1.8f)
+            }
+            val total = amps.sum().coerceAtLeast(0.001f)
+
+            drawLine(
+                Fm1.Line.copy(alpha = 0.25f + 0.25f * t),
+                Offset(x0, baseY),
+                Offset(x1, baseY),
+                1f,
+            )
+
+            val path = Path()
+            for (i in 0..steps) {
+                val x = i / steps.toFloat()
+                var wave = 0f
+                for (k in 0 until 6) {
+                    wave += amps[k] * sin(2 * Math.PI * (k + 1) * x + phase * 2 * Math.PI).toFloat()
+                }
+                wave /= total
+                val px = x0 + (x1 - x0) * x
+                val py = baseY - wave * ampY
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            drawPath(path, color.copy(alpha = 0.10f + 0.08f * t), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(path, color.copy(alpha = 0.55f + 0.4f * t), style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
+        }
+    }
+}
+
+/** The wavetable's depth gradient: cyan at the back, amber at the front. */
+private val WavetableColors = listOf(Fm1.Cyan, Fm1.Blue, Fm1.Violet, Fm1.Magenta, Fm1.Amber)
+
+internal fun wavetableColor(t: Float): Color {
+    val scaled = t.coerceIn(0f, 1f) * (WavetableColors.size - 1)
+    val index = scaled.toInt().coerceIn(0, WavetableColors.size - 2)
+    return androidx.compose.ui.graphics.lerp(
+        WavetableColors[index],
+        WavetableColors[index + 1],
+        scaled - index,
+    )
+}
+
+/**
+ * A mixer channel fader with a peak meter beside it: drag vertically to set
+ * [value], the meter shows the channel's [activity].
+ */
+@Composable
+fun FaderMeter(
+    value: Int,
+    onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    max: Int = 127,
+    activity: Float = 0f,
+    accent: Color = Fm1.Cyan,
+) {
+    val current by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    val drag = rememberDraggableState { delta ->
+        change((current - delta / 1.6f).roundToInt().coerceIn(0, max))
+    }
+    Canvas(modifier.draggable(drag, Orientation.Vertical)) {
+        val cx = size.width * 0.34f
+        val thumb = 8.dp.toPx()
+        val usable = (size.height - thumb).coerceAtLeast(1f)
+        drawLine(Fm1.Line, Offset(cx, thumb / 2), Offset(cx, size.height - thumb / 2), 3.dp.toPx())
+        for (i in 0..8) {
+            val y = thumb / 2 + usable * i / 8f
+            drawLine(
+                Fm1.Line.copy(alpha = 0.7f),
+                Offset(cx - 8.dp.toPx(), y),
+                Offset(cx - 3.dp.toPx(), y),
+                1.dp.toPx(),
+            )
+        }
+        val y = thumb / 2 + usable * (1f - value / max.toFloat())
+        drawRoundRect(
+            color = accent.copy(alpha = 0.3f),
+            topLeft = Offset(cx - 8.dp.toPx(), y - thumb / 2),
+            size = Size(16.dp.toPx(), thumb),
+            cornerRadius = CornerRadius(2.dp.toPx()),
+        )
+        drawLine(
+            accent,
+            Offset(cx - 8.dp.toPx(), y),
+            Offset(cx + 8.dp.toPx(), y),
+            2.dp.toPx(),
+        )
+        // peak meter
+        val mx = size.width * 0.82f
+        val segments = 18
+        val segH = size.height / segments
+        for (i in 0 until segments) {
+            val color = when {
+                i >= segments - 2 -> Fm1.Red
+                i >= segments - 5 -> Fm1.Amber
+                else -> Fm1.Green
+            }
+            drawRect(
+                if (activity.coerceIn(0f, 1f) * segments > i) color else Fm1.Line.copy(alpha = 0.5f),
+                Offset(mx, size.height - (i + 1) * segH + 1f),
+                Size(3.dp.toPx(), segH - 2f),
             )
         }
     }

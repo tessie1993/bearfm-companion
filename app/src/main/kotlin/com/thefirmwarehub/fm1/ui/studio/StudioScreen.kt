@@ -44,6 +44,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.thefirmwarehub.fm1.domain.fm.VoiceLibrary
 import com.thefirmwarehub.fm1.domain.music.Scale
 import com.thefirmwarehub.fm1.domain.music.Theory
+import com.thefirmwarehub.fm1.domain.patch.PatchLibrary
 import com.thefirmwarehub.fm1.domain.physics.FractalKind
 import com.thefirmwarehub.fm1.domain.play.ArpMode
 import com.thefirmwarehub.fm1.domain.play.ChordMode
@@ -131,6 +132,7 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                     .padding(padding)
                     .padding(horizontal = 12.dp),
             ) {
+                RackBackground(Modifier.matchParentSize())
                 val wide = maxWidth >= 840.dp
                 if (wide) {
                     Row(
@@ -157,6 +159,7 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             PatchBayCard(ui, vm)
+                            MotionCard(ui, vm)
                             SequencerCard(ui, vm)
                             TheoryCard(ui, vm)
                             KeyboardCard(ui, vm)
@@ -176,6 +179,7 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                         PlayCard(ui, vm)
                         LfoCard(ui, vm)
                         PatchBayCard(ui, vm)
+                        MotionCard(ui, vm)
                         SequencerCard(ui, vm)
                         TheoryCard(ui, vm)
                         KeyboardCard(ui, vm)
@@ -291,6 +295,12 @@ private fun VoiceCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
                 accent = Fm1.Teal,
             )
         }
+        Wavetable3D(
+            levels = ui.levels.toIntArray(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(118.dp),
+        )
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -539,6 +549,20 @@ private fun PatchBayCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
                 .fillMaxWidth()
                 .height(128.dp),
         )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            PatchLibrary.builtIn.forEachIndexed { index, patch ->
+                TinyButton(
+                    patch.name,
+                    onClick = { vm.loadPatch(index) },
+                    accent = Fm1.Cable[index % Fm1.Cable.size],
+                )
+            }
+        }
         ui.routes.forEachIndexed { index, route ->
             Row(
                 Modifier.fillMaxWidth(),
@@ -588,6 +612,59 @@ private fun PatchBayCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
                 if (ui.modOn) "stop" else "run",
                 onClick = { vm.toggleMod() },
                 accent = Fm1.Amber,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Motion recorder
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun MotionCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
+    ModuleCard(
+        title = "Motion Recorder",
+        subtitle = "${ui.motionPoints} points · " + when {
+            ui.motionRecording -> "recording"
+            ui.motionLooping -> "looping into CC1"
+            else -> "idle"
+        },
+        accent = Fm1.Blue,
+        running = ui.motionLooping || ui.motionRecording,
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FmKnob(
+                "motion",
+                ui.motionValue,
+                0,
+                127,
+                { vm.setMotionValue(it) },
+                accent = Fm1.Blue,
+                diameter = 64.dp,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TinyButton(
+                    if (ui.motionRecording) "stop" else "rec",
+                    onClick = { vm.toggleMotionRecord() },
+                    accent = if (ui.motionRecording) Fm1.Red else Fm1.Blue,
+                )
+                TinyButton(
+                    if (ui.motionLooping) "loop on" else "loop off",
+                    onClick = { vm.toggleMotionLoop() },
+                    accent = if (ui.motionLooping) Fm1.Blue else Fm1.TextDim,
+                )
+                TinyButton("clear", onClick = { vm.clearMotion() })
+            }
+            Text(
+                "Record a knob move, then loop it into CC1 like a rack module.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Fm1.TextDim,
+                modifier = Modifier.weight(1f),
             )
         }
     }

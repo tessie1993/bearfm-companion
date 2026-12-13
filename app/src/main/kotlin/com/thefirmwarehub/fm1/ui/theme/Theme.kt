@@ -27,8 +27,9 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 fun FirmwareHubTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    // The brand palette is deliberate; wallpaper colours would mute the
+    // phosphor violet / signal cyan identity, so dynamic colour is opt-in.
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
