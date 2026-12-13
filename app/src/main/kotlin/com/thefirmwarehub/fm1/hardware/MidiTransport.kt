@@ -98,6 +98,18 @@ class MidiTransport(private val context: Context) {
     fun allDeviceNames(): List<String> =
         manager?.devices?.map { portName(it) } ?: emptyList()
 
+    /** Every MIDI port name, FM-1 family first, then USB, then the rest. */
+    fun allNames(): List<String> =
+        (manager?.devices?.toList() ?: emptyList())
+            .sortedByDescending { priority(it) }
+            .map { portName(it) }
+
+    private fun priority(info: MidiDeviceInfo): Int = when {
+        FeluccaSysex.isFamilyPort(portName(info)) -> 2
+        info.type == MidiDeviceInfo.TYPE_USB -> 1
+        else -> 0
+    }
+
     private fun portName(info: MidiDeviceInfo): String =
         info.properties.getString(MidiDeviceInfo.PROPERTY_NAME) ?: "MIDI device ${info.id}"
 
@@ -142,6 +154,25 @@ class MidiTransport(private val context: Context) {
             if (identity != null) return link to identity.text
             link.close()
         }
+        return null
+    }
+
+    /**
+     * Opens the first matching port of *any* MIDI device, with no FM-1
+     * handshake: a controller or another synth can drive the Studio's
+     * play-along even when no FM-1 is attached. FM-1 family ports are tried
+     * first, then USB, then everything else.
+     */
+    suspend fun findAny(portFilter: String? = null): MidiLink? {
+        val devices = manager?.devices?.toList() ?: return null
+        val wanted = devices
+            .filter {
+                portFilter.isNullOrBlank() ||
+                    portName(it).contains(portFilter, ignoreCase = true)
+            }
+            .ifEmpty { devices }
+            .sortedByDescending { priority(it) }
+        for (info in wanted) open(info)?.let { return it }
         return null
     }
 

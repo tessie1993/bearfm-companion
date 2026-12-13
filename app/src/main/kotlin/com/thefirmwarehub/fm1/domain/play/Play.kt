@@ -34,6 +34,9 @@ enum class ModSource(val label: String, val short: String) {
     LFO2("LFO 2", "lfo2"),
     PHYSICS("Physics", "phys"),
     MOD_WHEEL("Mod wheel", "wheel"),
+    CELLS("Cells", "cell"),
+    ATTRACTOR("Attractor", "attr"),
+    EUCLID("Euclid", "eucl"),
 }
 
 /** A destination on the FM-1, always a MIDI CC. */

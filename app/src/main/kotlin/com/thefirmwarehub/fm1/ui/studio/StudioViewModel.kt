@@ -5,8 +5,14 @@ import androidx.lifecycle.viewModelScope
 import com.thefirmwarehub.fm1.data.store.SettingsStore
 import com.thefirmwarehub.fm1.domain.fm.Dx7
 import com.thefirmwarehub.fm1.domain.fm.VoiceLibrary
+import com.thefirmwarehub.fm1.domain.generative.AttractorKind
+import com.thefirmwarehub.fm1.domain.generative.Attractors
+import com.thefirmwarehub.fm1.domain.generative.CellularAutomaton
+import com.thefirmwarehub.fm1.domain.generative.euclidean
+import com.thefirmwarehub.fm1.domain.motion.MotionRecorder
 import com.thefirmwarehub.fm1.domain.music.Scale
 import com.thefirmwarehub.fm1.domain.music.Theory
+import com.thefirmwarehub.fm1.domain.patch.PatchLibrary
 import com.thefirmwarehub.fm1.domain.physics.FractalField
 import com.thefirmwarehub.fm1.domain.physics.FractalKind
 import com.thefirmwarehub.fm1.domain.play.ArpMode
@@ -129,6 +135,11 @@ class StudioViewModel @Inject constructor(
         val lfoRate2: Int = 5,
         val routes: List<PatchRoute> = defaultRoutes(),
         val modWheel: Int = 0,
+        // motion recorder
+        val motionValue: Int = 64,
+        val motionRecording: Boolean = false,
+        val motionLooping: Boolean = false,
+        val motionPoints: Int = 0,
     )
 
     private val _ui = MutableStateFlow(Ui())
@@ -157,6 +168,17 @@ class StudioViewModel @Inject constructor(
 
     private var arpNote: Int? = null
     private var lastCc = HashMap<ModTarget, Int>()
+
+    /** Generative sources for the patch bay, advanced in the modulation loop. */
+    private val automaton = CellularAutomaton(rule = 30, width = 32, seed = 0x1D3L)
+    private val euclidPattern = euclidean(16, 5)
+    private var euclidStep = 0
+    private var attractorX = 0.3f
+    private var attractorY = 0.3f
+
+    /** Records a knob gesture and loops it back out as CC1. */
+    private val motion = MotionRecorder()
+    private var motionJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -214,7 +236,7 @@ class StudioViewModel @Inject constructor(
         refreshPorts()
         if (_ui.value.connected) return
         val saved = settings.load().devicePort
-        if (live.familyPorts().isNotEmpty()) connect(saved.ifBlank { null })
+        if (live.ports().isNotEmpty()) connect(saved.ifBlank { null })
     }
 
     fun onLeave() {
@@ -222,18 +244,19 @@ class StudioViewModel @Inject constructor(
         stopArp()
         stopModulation()
         stopClock()
+        stopMotionLoop()
         live.panic()
         live.disconnect()
     }
 
     fun refreshPorts() {
-        val ports = live.familyPorts()
+        val ports = live.ports()
         _ui.update {
             it.copy(
                 ports = ports,
                 error = when {
                     !live.isAvailable() -> "This phone has no USB-MIDI service."
-                    ports.isEmpty() -> "No FM-1 found. Plug in USB and tap Scan."
+                    ports.isEmpty() -> "No MIDI device found. Plug in USB and tap Scan."
                     else -> null
                 },
             )
@@ -682,6 +705,101 @@ class StudioViewModel @Inject constructor(
         s.copy(routes = s.routes.toMutableList().also { it[index] = route.copy(on = !route.on) })
     }
 
+    /** Loads a built-in patch: cables, LFO shapes and rates. */
+    fun loadPatch(index: Int) {
+        val patch = PatchLibrary.builtIn.getOrNull(index) ?: return
+        val clean = PatchLibrary.sanitize(patch)
+        val cables = clean.cables.map { cable ->
+            PatchRoute(
+                source = ModSource.entries.firstOrNull {
+                    it.name == cable.source || it.short.equals(cable.source, ignoreCase = true)
+                } ?: ModSource.LFO1,
+                target = ModTarget.entries.firstOrNull { it.cc == cable.target } ?: ModTarget.MOD_WHEEL,
+                depth = cable.depth,
+                on = cable.on,
+            )
+        }.take(4)
+        _ui.update { s ->
+            s.copy(
+                routes = (cables + defaultRoutes()).take(4),
+                lfoWave = LfoWave.entries.firstOrNull { it.name == clean.lfo1Wave } ?: s.lfoWave,
+                lfoRate = clean.lfo1Rate.coerceIn(0, LFO_RATES.lastIndex),
+                lfoWave2 = LfoWave.entries.firstOrNull { it.name == clean.lfo2Wave } ?: s.lfoWave2,
+                lfoRate2 = clean.lfo2Rate.coerceIn(0, LFO_RATES.lastIndex),
+            )
+        }
+        if (_ui.value.modOn) restartModulation()
+    }
+
+    // ---- motion recorder --------------------------------------------------
+
+    /** Turns the motion knob; records it while armed, otherwise sends CC1. */
+    fun setMotionValue(value: Int) {
+        val v = value.coerceIn(0, 127)
+        if (motion.isRecording) {
+            motion.record(System.currentTimeMillis(), v)
+            _ui.update { it.copy(motionValue = v, motionPoints = motion.points.size) }
+        } else {
+            _ui.update { it.copy(motionValue = v) }
+            if (!motion.isLooping) live.cc(1, v)
+        }
+    }
+
+    fun toggleMotionRecord() {
+        val now = System.currentTimeMillis()
+        if (motion.isRecording) {
+            motion.stopRecording(now)
+            motion.loop(motion.durationMs > 0)
+            _ui.update {
+                it.copy(
+                    motionRecording = false,
+                    motionLooping = motion.isLooping,
+                    motionPoints = motion.points.size,
+                )
+            }
+            if (motion.isLooping) startMotionLoop() else stopMotionLoop()
+        } else {
+            stopMotionLoop()
+            motion.loop(false)
+            motion.startRecording(now)
+            _ui.update { it.copy(motionRecording = true, motionLooping = false, motionPoints = 0) }
+        }
+    }
+
+    fun toggleMotionLoop() {
+        if (motion.points.size < 2) return
+        motion.loop(!motion.isLooping)
+        _ui.update { it.copy(motionLooping = motion.isLooping) }
+        if (motion.isLooping) startMotionLoop() else stopMotionLoop()
+    }
+
+    fun clearMotion() {
+        stopMotionLoop()
+        motion.clear()
+        _ui.update { it.copy(motionRecording = false, motionLooping = false, motionPoints = 0) }
+    }
+
+    private fun startMotionLoop() {
+        stopMotionLoop()
+        motionJob = viewModelScope.launch(Dispatchers.Default) {
+            var last = -1
+            while (isActive) {
+                val v = motion.valueAt(System.currentTimeMillis())
+                if (v != null && v != last) {
+                    live.cc(1, v)
+                    last = v
+                    _ui.update { it.copy(motionValue = v) }
+                }
+                delay(30)
+            }
+        }
+    }
+
+    private fun stopMotionLoop() {
+        motionJob?.cancel()
+        motionJob = null
+    }
+
     private fun restartModulation() {
         stopModulation()
         modJob = viewModelScope.launch(Dispatchers.Default) {
@@ -701,12 +819,21 @@ class StudioViewModel @Inject constructor(
                 val (a, b) = field.nextPair()
                 _modA.value = a
                 _modB.value = b
+                automaton.step()
+                val cells = automaton.value()
+                val point = Attractors.next(AttractorKind.DE_JONG, attractorX.toDouble(), attractorY.toDouble())
+                attractorX = point.x
+                attractorY = point.y
+                euclidStep = (euclidStep + 1) % euclidPattern.size
                 if (s.modOn) {
                     val sources = mapOf(
                         ModSource.LFO1 to Play.lfo(s.lfoWave, phase1),
                         ModSource.LFO2 to Play.lfo(s.lfoWave2, phase2),
                         ModSource.PHYSICS to a,
                         ModSource.MOD_WHEEL to (s.modWheel / 127f),
+                        ModSource.CELLS to cells,
+                        ModSource.ATTRACTOR to point.x,
+                        ModSource.EUCLID to if (euclidPattern[euclidStep]) 1f else 0f,
                     )
                     for (route in s.routes) {
                         if (!route.on) continue
@@ -735,6 +862,7 @@ class StudioViewModel @Inject constructor(
         modJob?.cancel()
         arpJob?.cancel()
         clockJob?.cancel()
+        motionJob?.cancel()
         live.panic()
         live.disconnect()
         super.onCleared()

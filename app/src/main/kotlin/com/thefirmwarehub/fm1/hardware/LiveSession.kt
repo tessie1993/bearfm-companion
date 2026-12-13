@@ -73,11 +73,18 @@ class LiveSession @Inject constructor(
 
     fun familyPorts(): List<String> = transport.familyNames()
 
+    /** Every MIDI port (FM-1 family first), for the Studio's device picker. */
+    fun ports(): List<String> = transport.allNames()
+
     fun isAvailable(): Boolean = transport.isAvailable()
 
     fun isAlive(): Boolean = link?.lost == false
 
-    /** Opens [portFilter] (a port-name fragment) or the first FM-1 family port. */
+    /**
+     * Opens [portFilter] (a port-name fragment) or the first available port.
+     * An FM-1 is identified first; otherwise any MIDI device is opened, so a
+     * plain controller can drive the Studio when no FM-1 is attached.
+     */
     suspend fun connect(portFilter: String? = null): Boolean = withContext(Dispatchers.IO) {
         _state.update { it.copy(busy = true, error = null) }
         updater.disconnect()
@@ -89,12 +96,13 @@ class LiveSession @Inject constructor(
         clearInput()
         val found = try {
             transport.findAndIdentify(portFilter)
+                ?: transport.findAny(portFilter)?.let { it to it.portName }
         } catch (e: Exception) {
             null
         }
         if (found == null) {
             _state.value = State(
-                error = "No FM-1 answered. Check the USB cable and tap Scan.",
+                error = "No MIDI device found. Check the USB cable and tap Scan.",
             )
             false
         } else {

@@ -41,16 +41,20 @@ run `scripts/ci.ps1` on Windows or `scripts/ci.sh` on macOS/Linux with the
   (running / update loader), fm1-dock's add-ons where they sit, live install
   progress, one-tap restore of the official V15, and the rescue path.
 - **Studio** — a live surface for the instrument: connect, play the on-screen
-  keyboard, edit a DX7 voice (algorithm diagram, feedback, tone, volume),
-  mutate the patch with Dice, run a 16-step / 8-track sequencer with per-step
-  ratchets and swing, play diatonic chord pads in any of ten scales, and route
-  LFOs, the mod wheel and physics/fractal sources through a modular patch bay.
+  keyboard, edit a DX7 voice (algorithm diagram, spectral trail, a 3D wavetable,
+  feedback, tone, volume), mutate the patch with Dice, run a 16-step / 8-track
+  sequencer with per-step ratchets and swing, play diatonic chord pads in any of
+  ten scales, and route LFOs, generative sources, the mod wheel and the physics
+  field through a modular patch bay.
   **Play-along**: the FM-1's own keys light up the on-screen keyboard and feed
   an arpeggiator (six directions, 1–4 octaves, gate, latch) with chord memory,
   scale lock and MIDI clock out — so the hardware plays the app like a module.
-- **Groovebox** — a drum machine companion: eight GM drum lanes on channel 10,
-  a 16-step transport with swing and gate, euclidean fills, pattern dice and
-  eight audition pads, all over the same live link.
+- **Groovebox** — a drum machine and performance surface, tabbed like the
+  firmware: a 4×4 pad matrix (eight drums + eight diatonic chords) with macro
+  knobs and an XY modulation pad, a 16-step / eight-lane sequencer with
+  euclidean fills, and an eight-strip mixer (level, pan, tone) over the same
+  live link. Any MIDI device can drive the link; an FM-1 is preferred when
+  present.
 
 ## The Studio
 
@@ -69,16 +73,19 @@ lock folds both the keys and the chords into the selected mode. Clock out sends
 24 PPQ plus start/stop for gear that follows the Studio.
 
 The **patch bay** is a set of four cables: each takes LFO 1, LFO 2, the physics
-field or the FM-1's mod wheel and sends it, at a chosen depth, to a MIDI CC
-(modulation, brightness, volume or feedback). The physics scope still runs in
-the background so the source is visible even with the cable switched off.
+field, the FM-1's mod wheel, a cellular automaton, a strange attractor or a
+euclidean gate and sends it, at a chosen depth, to a MIDI CC (modulation,
+brightness, volume or feedback). Built-in patches load a whole cable set with
+its LFO shapes, and a **motion recorder** captures one knob gesture and loops it
+back out as CC 1, like recording a knob move in a modular rack.
 
 Edits go out as DX7 parameter-change SysEx, not a full VCED dump: the FM-1
 stalls for 20–450 ms on a dump, while single parameter messages apply to the
 next note. A local mirror means only the parameters that actually changed are
-sent. The voice, scale, play-along and modulation helpers are pure Kotlin
-(`domain/fm`, `domain/music`, `domain/physics`, `domain/play`) and are
-unit-tested without a device.
+sent. The voice, scale, play-along, generative and modulation helpers are pure
+Kotlin (`domain/fm`, `domain/music`, `domain/physics`, `domain/play`,
+`domain/generative`, `domain/motion`, `domain/patch`) and are unit-tested
+without a device.
 
 
 ## The update protocol (`protocol/`, `hardware/`)
@@ -114,6 +121,9 @@ app/src/main/kotlin/com/thefirmwarehub/fm1/
     music/        scales, chords, quantisation, note names
     play/         arp cycles, chord memory, scale lock, patch-bay maths
     groove/       drum lanes, euclidean rhythms, pattern dice
+    generative/   cellular automata, strange attractors, euclidean gates
+    motion/       knob-gesture recorder that loops into CC
+    patch/        serializable patch library with built-in presets
     physics/      Lorenz / Clifford / pendulum / entanglement modulation
   data/         Room library, settings, marketplace client, downloads
   ui/           Material 3 screens: market, workbench, studio, groovebox,
