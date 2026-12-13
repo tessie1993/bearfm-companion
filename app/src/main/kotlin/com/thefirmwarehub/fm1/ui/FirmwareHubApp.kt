@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
@@ -26,6 +27,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.thefirmwarehub.fm1.ui.device.DeviceScreen
+import com.thefirmwarehub.fm1.ui.groove.GrooveboxScreen
 import com.thefirmwarehub.fm1.ui.library.LibraryScreen
 import com.thefirmwarehub.fm1.ui.market.MarketplaceScreen
 import com.thefirmwarehub.fm1.ui.market.FirmwareDetailScreen
@@ -38,6 +40,7 @@ enum class TopLevel(val label: String, val icon: ImageVector) {
     MARKET("Marketplace", Icons.Filled.Storefront),
     WORKBENCH("Workbench", Icons.Filled.Extension),
     STUDIO("Studio", Icons.Filled.GraphicEq),
+    GROOVEBOX("Groovebox", Icons.Filled.GridView),
     LIBRARY("Library", Icons.Filled.VideoLibrary),
     DEVICE("FM-1", Icons.Filled.DeveloperBoard),
 }
@@ -45,6 +48,7 @@ enum class TopLevel(val label: String, val icon: ImageVector) {
 @Serializable data object Market : NavKey
 @Serializable data object Workbench : NavKey
 @Serializable data object Studio : NavKey
+@Serializable data object Groovebox : NavKey
 @Serializable data object Library : NavKey
 @Serializable data object Device : NavKey
 @Serializable data class FirmwareDetail(val firmwareId: String) : NavKey
@@ -53,6 +57,7 @@ private fun TopLevel.key(): NavKey = when (this) {
     TopLevel.MARKET -> Market
     TopLevel.WORKBENCH -> Workbench
     TopLevel.STUDIO -> Studio
+    TopLevel.GROOVEBOX -> Groovebox
     TopLevel.LIBRARY -> Library
     TopLevel.DEVICE -> Device
 }
@@ -110,6 +115,7 @@ fun FirmwareHubApp() {
                     )
                 }
                 entry<Studio> { StudioScreen() }
+                entry<Groovebox> { GrooveboxScreen() }
                 entry<Library> {
                     LibraryScreen(
                         onOpenDevice = { switchTop(TopLevel.DEVICE) },

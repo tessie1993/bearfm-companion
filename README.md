@@ -48,6 +48,9 @@ run `scripts/ci.ps1` on Windows or `scripts/ci.sh` on macOS/Linux with the
   **Play-along**: the FM-1's own keys light up the on-screen keyboard and feed
   an arpeggiator (six directions, 1–4 octaves, gate, latch) with chord memory,
   scale lock and MIDI clock out — so the hardware plays the app like a module.
+- **Groovebox** — a drum machine companion: eight GM drum lanes on channel 10,
+  a 16-step transport with swing and gate, euclidean fills, pattern dice and
+  eight audition pads, all over the same live link.
 
 ## The Studio
 
@@ -110,10 +113,14 @@ app/src/main/kotlin/com/thefirmwarehub/fm1/
     fm/           DX7 VCED codec, 32 algorithms, generated voice bank
     music/        scales, chords, quantisation, note names
     play/         arp cycles, chord memory, scale lock, patch-bay maths
+    groove/       drum lanes, euclidean rhythms, pattern dice
     physics/      Lorenz / Clifford / pendulum / entanglement modulation
   data/         Room library, settings, marketplace client, downloads
-  ui/           Material 3 screens: market, workbench, studio, library, device
-    studio/       live link, keyboard, play-along, sequencer, theory, patch bay
+  ui/           Material 3 screens: market, workbench, studio, groovebox,
+                library, device
+    studio/       FM-1 rack: live link, keyboard, play-along, sequencer, theory,
+                  patch bay, firmware-style modules
+    groove/       drum machine: eight GM lanes, 16 steps, euclid, pads
   assets/catalog/  engines, shells, marketplace (bundled, offline-ready)
 ```
 
