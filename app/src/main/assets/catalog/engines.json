@@ -1,0 +1,141 @@
+{
+  "source": "Felucca-Engines (MIT, (c) 2026 Leo Kuroshita @kurogedelic, Hügelton Instruments)",
+  "engines": [
+    {
+      "id": "analog",
+      "name": "ANALOG",
+      "pages": ["OSC", "FLT"],
+      "summary": "Two band-limited oscillators (saw, square, triangle, sine, PWM; hard sync and a sub oscillator), noise, drive and a trapezoidal state-variable filter.",
+      "poly": 8,
+      "presets": [
+        {"index": 0, "name": "SAW LEAD"}, {"index": 1, "name": "SOFT PAD"}, {"index": 2, "name": "SQR BASS"},
+        {"index": 3, "name": "PWM STR"}, {"index": 4, "name": "ACID"}, {"index": 5, "name": "SINE KEY"},
+        {"index": 6, "name": "RAVE"}, {"index": 7, "name": "SUB BASS"}, {"index": 8, "name": "PLUCK"},
+        {"index": 9, "name": "BRASS"}, {"index": 10, "name": "WIND"}, {"index": 11, "name": "STRINGS"}
+      ],
+      "params": [
+        {"label": "WAVE", "format": "enum", "min": 0, "max": 6, "def": 0, "values": ["SAW", "SQR", "TRI", "SIN", "PWM", "SYNC", "SUB"]},
+        {"label": "DTN", "format": "int", "min": 0, "max": 127, "def": 10, "unit": "ct"},
+        {"label": "MIX", "format": "pct", "min": 0, "max": 127, "def": 64},
+        {"label": "NOIS", "format": "pct", "min": 0, "max": 127, "def": 0},
+        {"label": "CUT", "format": "cutoff", "min": 0, "max": 127, "def": 90},
+        {"label": "RES", "format": "pct", "min": 0, "max": 127, "def": 30},
+        {"label": "DRV", "format": "pct", "min": 0, "max": 127, "def": 0},
+        {"label": "KTR", "format": "pct", "min": 0, "max": 127, "def": 64}
+      ]
+    },
+    {
+      "id": "lofi",
+      "name": "LOFI",
+      "pages": ["CHIP", "MOTN"],
+      "summary": "A chip voice: pulse, triangle, saw, shift-register noise and a 32x4-bit wave memory, bit depth, sample hold, pitch sweep, arpeggio and a stepped envelope.",
+      "poly": 8,
+      "presets": [
+        {"index": 0, "name": "PULSE LD"}, {"index": 1, "name": "WAVE BASS"},
+        {"index": 2, "name": "ARP 8BIT"}, {"index": 3, "name": "WAVE LEAD"}, {"index": 4, "name": "STEP LEAD"}
+      ],
+      "params": [
+        {"label": "CHIP", "format": "enum", "min": 0, "max": 4, "def": 0, "values": ["4BIT", "4B/2", "8BIT", "1BIT", "STEP"]},
+        {"label": "WAVE", "format": "enum", "min": 0, "max": 4, "def": 0, "values": ["PLS", "TRI", "SAW", "NOIS", "WRAM"]},
+        {"label": "DUTY", "format": "int", "min": 0, "max": 127, "def": 64},
+        {"label": "CRSH", "format": "pct", "min": 0, "max": 127, "def": 0},
+        {"label": "SWP", "format": "pct", "min": 0, "max": 127, "def": 0},
+        {"label": "VIB", "format": "pct", "min": 0, "max": 127, "def": 0},
+        {"label": "ARP", "format": "enum", "min": 0, "max": 3, "def": 0, "values": ["OFF", "OCT", "MAJ", "MIN"]},
+        {"label": "TONE", "format": "pct", "min": 0, "max": 127, "def": 127}
+      ]
+    },
+    {
+      "id": "trio",
+      "name": "TRIO",
+      "pages": ["OSC", "TONE"],
+      "summary": "Three oscillators with ring modulation, hard sync and combined (AND) waves into a 12 dB/oct multimode filter.",
+      "poly": 8,
+      "presets": [
+        {"index": 0, "name": "FAT BASS"}, {"index": 1, "name": "ARP LEAD"}, {"index": 2, "name": "SYNC LEAD"},
+        {"index": 3, "name": "RING BELL"}, {"index": 4, "name": "CHIP CHOIR"}
+      ],
+      "params": [
+        {"label": "WAVE", "format": "enum", "min": 0, "max": 15, "def": 0, "values": ["SAW3", "PLS3", "PPT", "SST", "TRI3", "S&T", "P&S", "P+N", "SAW6", "PLS6", "TRI6", "SAWT", "PLST", "SAWP", "BAND", "NOIZ"]},
+        {"label": "INT2", "format": "semi", "min": -24, "max": 24, "def": 0, "unit": "st"},
+        {"label": "INT3", "format": "semi", "min": -24, "max": 24, "def": -12, "unit": "st"},
+        {"label": "DTN", "format": "int", "min": 0, "max": 50, "def": 6, "unit": "ct"},
+        {"label": "MODE", "format": "enum", "min": 0, "max": 3, "def": 0, "values": ["LP", "BP", "HP", "NOT"]},
+        {"label": "CUT", "format": "cutoff", "min": 0, "max": 127, "def": 80},
+        {"label": "RES", "format": "pct", "min": 0, "max": 127, "def": 40},
+        {"label": "PW", "format": "pct", "min": 0, "max": 127, "def": 64}
+      ]
+    },
+    {
+      "id": "wheel",
+      "name": "WHEEL",
+      "pages": ["BARS", "TONE"],
+      "summary": "A tonewheel-style additive organ: nine drawbar partials, 16 registrations, percussion, key click, drive and a rotary effect.",
+      "poly": 4,
+      "presets": [
+        {"index": 0, "name": "FULL ORGAN"}, {"index": 1, "name": "JAZZ PERC"}, {"index": 2, "name": "GOSPEL"},
+        {"index": 3, "name": "SOFT FLUTE"}, {"index": 4, "name": "ROCK DRIVE"}
+      ],
+      "params": [
+        {"label": "REG", "format": "enum", "min": 0, "max": 15, "def": 4, "values": ["FLUTE", "MELLO", "HOLLW", "SMOOT", "3BAR", "BLUES", "GOSPL", "ROCK", "PRINC", "FULL", "STRNG", "CHOIR", "BRASS", "COMBO", "NIGHT", "CATH"]},
+        {"label": "SUB", "format": "int", "min": -8, "max": 8, "def": 0},
+        {"label": "BODY", "format": "int", "min": -8, "max": 8, "def": 0},
+        {"label": "TOP", "format": "int", "min": -8, "max": 8, "def": 0},
+        {"label": "PERC", "format": "enum", "min": 0, "max": 6, "def": 0, "values": ["OFF", "2ND", "3RD", "2SOFT", "3SOFT", "2SLOW", "3SLOW"]},
+        {"label": "CLICK", "format": "pct", "min": 0, "max": 127, "def": 40},
+        {"label": "DRV", "format": "pct", "min": 0, "max": 127, "def": 0},
+        {"label": "ROTR", "format": "enum", "min": 0, "max": 2, "def": 1, "values": ["OFF", "SLOW", "FAST"]}
+      ]
+    },
+    {
+      "id": "noise",
+      "name": "NOISE",
+      "pages": ["SRC", "MOVE"],
+      "summary": "White / pink / brown noise, random impulses and shift-register noise through a resonant filter, with drift and a bit crusher.",
+      "poly": 1,
+      "presets": [
+        {"index": 0, "name": "WIND"}, {"index": 1, "name": "RAIN"},
+        {"index": 2, "name": "ARCADE"}, {"index": 3, "name": "METAL"}
+      ],
+      "params": [
+        {"label": "MODE", "format": "enum", "min": 0, "max": 3, "def": 0, "values": ["ANLG", "DUST", "LFSR", "META"]},
+        {"label": "COLR", "format": "pct", "min": 0, "max": 127, "def": 64},
+        {"label": "FREQ", "format": "cutoff", "min": 0, "max": 127, "def": 80},
+        {"label": "RES", "format": "pct", "min": 0, "max": 127, "def": 30},
+        {"label": "TRK", "format": "pct", "min": 0, "max": 127, "def": 64},
+        {"label": "DENS", "format": "pct", "min": 0, "max": 127, "def": 0},
+        {"label": "DRFT", "format": "pct", "min": 0, "max": 127, "def": 0},
+        {"label": "CRSH", "format": "pct", "min": 0, "max": 127, "def": 0}
+      ]
+    },
+    {
+      "id": "phase",
+      "name": "PHASE",
+      "pages": ["PHS", "LINE"],
+      "summary": "Phase distortion: eight waves, a second wave every other cycle, a detuned second line mixed or ring-modulated, a sub oscillator and a sine wavefolder.",
+      "poly": 8,
+      "presets": [
+        {"index": 0, "name": "BRASS"}, {"index": 1, "name": "ORGAN"}, {"index": 2, "name": "STRING"},
+        {"index": 3, "name": "RESO"}, {"index": 4, "name": "BELL"}, {"index": 5, "name": "WIRE"}
+      ],
+      "params": [
+        {"label": "WAVE", "format": "enum", "min": 0, "max": 7, "def": 0, "values": ["SAW", "SQR", "PLS", "DSIN", "SPLS", "RSAW", "RTRI", "RTRP"]},
+        {"label": "WAVE2", "format": "enum", "min": 0, "max": 8, "def": 0, "values": ["-", "SAW", "SQR", "PLS", "DSIN", "SPLS", "RSAW", "RTRI", "RTRP"]},
+        {"label": "DCW", "format": "pct", "min": 0, "max": 127, "def": 60},
+        {"label": "ENV", "format": "pct", "min": 0, "max": 127, "def": 64},
+        {"label": "DTN", "format": "int", "min": 0, "max": 127, "def": 0, "unit": "ct"},
+        {"label": "LINE", "format": "enum", "min": 0, "max": 1, "def": 0, "values": ["MIX", "RING"]},
+        {"label": "SUB", "format": "pct", "min": 0, "max": 127, "def": 0},
+        {"label": "FOLD", "format": "pct", "min": 0, "max": 127, "def": 0}
+      ]
+    }
+  ],
+  "fx": {
+    "sends": [
+      {"id": "dist", "label": "DIST"},
+      {"id": "chorus", "label": "CHORUS"},
+      {"id": "delay", "label": "DELAY"},
+      {"id": "reverb", "label": "REVERB"}
+    ]
+  }
+}

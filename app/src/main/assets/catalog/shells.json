@@ -1,0 +1,64 @@
+{
+  "shells": [
+    {
+      "id": "fm1-dock",
+      "name": "fm1-dock",
+      "version": "0.7",
+      "maker": "Joakim Eriksson",
+      "license": "GPL-3.0",
+      "summary": "One firmware, many synths: hold HOME and pick a synth, no reflashing. Eight effects under any synth, a master EQ, BLE-MIDI and add-ons over USB.",
+      "tracks": 8,
+      "fxSlots": 8,
+      "hotSwap": true,
+      "engineBudgetKb": 576,
+      "imageTopKb": 592,
+      "addonSlots": true,
+      "enginesAvailable": ["analog", "lofi", "trio", "wheel", "noise", "phase"]
+    },
+    {
+      "id": "felucca",
+      "name": "Felucca",
+      "version": "3.2",
+      "maker": "Leo Kuroshita (Hügelton Instruments)",
+      "license": "GPL-3.0",
+      "summary": "The base the others build on: the update loader, the panel, USB and the engine table the Felucca-Engines plug into.",
+      "tracks": 8,
+      "fxSlots": 4,
+      "hotSwap": false,
+      "engineBudgetKb": 520,
+      "imageTopKb": 592,
+      "addonSlots": false,
+      "enginesAvailable": ["analog", "lofi", "trio", "wheel", "noise", "phase"]
+    },
+    {
+      "id": "felucca-salt",
+      "name": "Felucca [Salt]",
+      "version": "2.1",
+      "maker": "Chance Roth (ChanceTheMaker)",
+      "license": "GPL-3.0",
+      "summary": "Felucca's fork with a browser Studio: edit sounds and sequences from a laptop over USB-MIDI.",
+      "tracks": 8,
+      "fxSlots": 4,
+      "hotSwap": false,
+      "engineBudgetKb": 520,
+      "imageTopKb": 592,
+      "addonSlots": false,
+      "enginesAvailable": ["analog", "lofi", "trio", "wheel", "noise", "phase"]
+    },
+    {
+      "id": "dinghy",
+      "name": "Dinghy",
+      "version": "1.0",
+      "maker": "Leo Kuroshita (Hügelton Instruments)",
+      "license": "GPL-3.0",
+      "summary": "The smallest start: all the plumbing, a sine on top. The documented platform from fm1-dock's Dinghy API.",
+      "tracks": 1,
+      "fxSlots": 0,
+      "hotSwap": false,
+      "engineBudgetKb": 96,
+      "imageTopKb": 592,
+      "addonSlots": false,
+      "enginesAvailable": ["analog"]
+    }
+  ]
+}
