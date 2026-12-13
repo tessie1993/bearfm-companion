@@ -571,6 +571,7 @@ fun Piano(
     octaves: Int = 2,
     modifier: Modifier = Modifier,
     accent: Color = MaterialTheme.colorScheme.primary,
+    activeNotes: Set<Int> = emptySet(),
     onNoteOn: (Int) -> Unit,
     onNoteOff: (Int) -> Unit,
 ) {
@@ -656,7 +657,7 @@ fun Piano(
         for (i in 0 until whiteCount) {
             val note = startMidi + 12 * (i / 7) + whiteSemis[i % 7]
             val x = i * whiteW
-            val isPressed = note == pressed
+            val isPressed = note == pressed || note in activeNotes
             drawRoundRect(
                 color = if (isPressed) accent.copy(alpha = 0.55f) else Color(0xFFF4EFE6),
                 topLeft = Offset(x + 0.7f, 0f),
@@ -691,7 +692,7 @@ fun Piano(
                 }
                 val note = startMidi + oct * 12 + semi
                 val x = (oct * 7 + whiteIndex + 1) * whiteW - blackW / 2f
-                val isPressed = note == pressed
+                val isPressed = note == pressed || note in activeNotes
                 drawRoundRect(
                     color = if (isPressed) accent else Color(0xFF16121E),
                     topLeft = Offset(x, 0f),

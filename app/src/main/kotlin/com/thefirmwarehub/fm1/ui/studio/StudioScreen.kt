@@ -45,6 +45,9 @@ import com.thefirmwarehub.fm1.domain.fm.VoiceLibrary
 import com.thefirmwarehub.fm1.domain.music.Scale
 import com.thefirmwarehub.fm1.domain.music.Theory
 import com.thefirmwarehub.fm1.domain.physics.FractalKind
+import com.thefirmwarehub.fm1.domain.play.ArpMode
+import com.thefirmwarehub.fm1.domain.play.ChordMode
+import com.thefirmwarehub.fm1.domain.play.LfoWave
 
 /** One colour per sequencer row, so tracks stay recognisable at a glance. */
 private val TrackColors = listOf(
@@ -130,6 +133,7 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                     ) {
                         ConnectionCard(ui, vm)
                         VoiceCard(ui, vm)
+                        PlayCard(ui, vm)
                         TheoryCard(ui, vm)
                     }
                     Column(
@@ -141,7 +145,7 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                     ) {
                         SequencerCard(ui, vm)
                         KeyboardCard(ui, vm)
-                        FractalCard(ui, vm)
+                        PatchBayCard(ui, vm)
                         Spacer(Modifier.height(16.dp))
                     }
                 }
@@ -154,10 +158,11 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                 ) {
                     ConnectionCard(ui, vm)
                     VoiceCard(ui, vm)
+                    PlayCard(ui, vm)
                     SequencerCard(ui, vm)
                     TheoryCard(ui, vm)
                     KeyboardCard(ui, vm)
-                    FractalCard(ui, vm)
+                    PatchBayCard(ui, vm)
                     Spacer(Modifier.height(16.dp))
                 }
             }
@@ -439,6 +444,100 @@ private fun TheoryCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
 }
 
 // ---------------------------------------------------------------------------
+// Play-along
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun PlayCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
+    StudioCard(
+        title = "Play",
+        subtitle = if (ui.arpOn) {
+            "arp ${ui.arpMode.label} · ${ARP_RATES[ui.arpRate].label} · ${ui.arpOctaves} oct"
+        } else {
+            "chord ${ui.chordMode.label} · " + if (ui.scaleLock) "scale lock" else "free notes"
+        },
+        accent = MaterialTheme.colorScheme.primary,
+        trailing = {
+            Switch(checked = ui.arpOn, onCheckedChange = { vm.toggleArp() })
+        },
+    ) {
+        Text(
+            "The FM-1 sends its own keys up this cable, so the arpeggiator runs off the hardware " +
+                "keyboard. Scale lock also folds the on-screen keys and every chord into the mode.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ArpMode.entries.forEach { mode ->
+                TinyButton(
+                    mode.label,
+                    onClick = { vm.setArpMode(mode) },
+                    accent = if (mode == ui.arpMode) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Knob(
+                "rate",
+                ui.arpRate,
+                0,
+                ARP_RATES.lastIndex,
+                { vm.setArpRate(it) },
+                accent = MaterialTheme.colorScheme.primary,
+                valueText = ARP_RATES[ui.arpRate].label,
+            )
+            Knob("oct", ui.arpOctaves, 1, 4, { vm.setArpOctaves(it) })
+            Knob("gate", ui.arpGate, 5, 95, { vm.setArpGate(it) }, valueText = "${ui.arpGate}%")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TinyButton(
+                    if (ui.latch) "latch on" else "latch off",
+                    onClick = { vm.toggleLatch() },
+                    accent = if (ui.latch) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TinyButton(
+                    if (ui.scaleLock) "scale lock" else "scale free",
+                    onClick = { vm.toggleScaleLock() },
+                    accent = if (ui.scaleLock) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TinyButton(
+                    if (ui.clockOut) "clock out" else "clock off",
+                    onClick = { vm.toggleClock() },
+                    accent = if (ui.clockOut) MaterialTheme.colorScheme.tertiary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ChordMode.entries.forEach { mode ->
+                TinyButton(
+                    mode.label,
+                    onClick = { vm.setChord(mode) },
+                    accent = if (mode == ui.chordMode) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Keyboard
 // ---------------------------------------------------------------------------
 
@@ -446,8 +545,18 @@ private fun TheoryCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
 private fun KeyboardCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
     StudioCard(
         title = "Keys",
-        subtitle = "channel 9 · two octaves",
+        subtitle = "channel 9 · ${ui.lastMidi ?: "waiting for the FM-1"}",
         accent = MaterialTheme.colorScheme.primary,
+        trailing = {
+            if (ui.hwKeys.isNotEmpty()) {
+                Text(
+                    "${ui.hwKeys.size} on FM-1",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+        },
     ) {
         Piano(
             startMidi = 12 * (ui.octave + 1),
@@ -455,29 +564,124 @@ private fun KeyboardCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(116.dp),
+            activeNotes = ui.hwKeys + ui.heldKeys,
             onNoteOn = { vm.noteOn(it) },
             onNoteOff = { vm.noteOff(it) },
+        )
+        Text(
+            "Keys you press on the FM-1 light up here; keys you press here play the FM-1 on " +
+                "channel 9, leaving its own keyboard on channel 1.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
 // ---------------------------------------------------------------------------
-// Physics modulation
+// Modular patch bay
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun FractalCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
+private fun PatchBayCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
     val a by vm.modA.collectAsState()
     val b by vm.modB.collectAsState()
     StudioCard(
-        title = "Physics",
-        subtitle = "${ui.fractalKind.label} → CC1" +
-            if (ui.fractalKind == FractalKind.ENTANGLEMENT) " / CC74" else "",
+        title = "Patch bay",
+        subtitle = "source → CC · ${ui.routes.count { it.on }} of ${ui.routes.size} cables patched",
         accent = MaterialTheme.colorScheme.secondary,
         trailing = {
-            Switch(checked = ui.fractalOn, onCheckedChange = { vm.toggleFractal() })
+            Switch(checked = ui.modOn, onCheckedChange = { vm.toggleMod() })
         },
     ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "LFO 1",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(42.dp),
+                    )
+                    LfoWave.entries.forEach { wave ->
+                        TinyButton(
+                            wave.label,
+                            onClick = { vm.setLfoWave(wave) },
+                            accent = if (wave == ui.lfoWave) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "LFO 2",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(42.dp),
+                    )
+                    LfoWave.entries.forEach { wave ->
+                        TinyButton(
+                            wave.label,
+                            onClick = { vm.setLfoWave(wave, second = true) },
+                            accent = if (wave == ui.lfoWave2) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TinyButton(
+                    "1 · ${LFO_RATES[ui.lfoRate].label}",
+                    onClick = { vm.setLfoRate((ui.lfoRate + 1) % LFO_RATES.size) },
+                    accent = MaterialTheme.colorScheme.secondary,
+                )
+                TinyButton(
+                    "2 · ${LFO_RATES[ui.lfoRate2].label}",
+                    onClick = { vm.setLfoRate((ui.lfoRate2 + 1) % LFO_RATES.size, second = true) },
+                )
+            }
+        }
+
+        ui.routes.forEachIndexed { index, route ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TinyButton(
+                    route.source.short,
+                    onClick = { vm.cycleRouteSource(index) },
+                    accent = if (route.on) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "→",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TinyButton(
+                    route.target.label,
+                    onClick = { vm.cycleRouteTarget(index) },
+                    accent = if (route.on) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Knob(
+                    "depth",
+                    route.depth,
+                    0,
+                    100,
+                    { vm.setRouteDepth(index, it) },
+                    modifier = Modifier.weight(1f),
+                    accent = MaterialTheme.colorScheme.secondary,
+                    valueText = "${route.depth}%",
+                )
+                Switch(checked = route.on, onCheckedChange = { vm.toggleRoute(index) })
+            }
+        }
+
         Row(
             Modifier
                 .fillMaxWidth()
@@ -488,7 +692,7 @@ private fun FractalCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
                 TinyButton(
                     kind.label,
                     onClick = { vm.setFractal(kind) },
-                    accent = if (kind == ui.fractalKind) MaterialTheme.colorScheme.secondary
+                    accent = if (kind == ui.fractalKind) MaterialTheme.colorScheme.tertiary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -499,20 +703,20 @@ private fun FractalCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
             b = b,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp),
+                .height(132.dp),
         )
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                "mod wheel ${(a * 127).toInt()}",
+                "physics ${(a * 127).toInt()} / ${(b * 127).toInt()}",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.colorScheme.tertiary,
             )
             Text(
-                "cc74 ${(b * 127).toInt()}",
+                "wheel ${ui.modWheel}",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

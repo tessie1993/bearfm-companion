@@ -1,0 +1,121 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Compile, test and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle caches
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make the wrapper executable
+        run: chmod +x gradlew scripts/ci.sh
+
+      # The Android CLI drives discovery and the build, and analyses the APK
+      # afterwards. It is installed the same way a developer installs it.
+      - name: Install the Android CLI
+        run: |
+          curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install SDK packages
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          android sdk install platforms/android-37.0 build-tools/37.0.0 platform-tools
+          SDK="$(android info sdk)"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          android info
+
+      - name: Describe the project
+        run: android describe --project_dir .
+
+      - name: Build the debug APK
+        run: android build "?:app:assembleDebug" -- --console=plain
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+      - name: Analyze the APK
+        run: |
+          APK="$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          test -n "$APK"
+          android analyze "$APK" --analysis basic
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fm1-companion-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  prerelease:
+    name: Publish the debug APK as a prerelease
+    runs-on: ubuntu-latest
+    needs: build
+    # Every build of main becomes a numbered prerelease; pull requests only
+    # produce the downloadable artifact above.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the APK
+        uses: actions/download-artifact@v4
+        with:
+          name: fm1-companion-debug
+          path: apk
+
+      - name: Create the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: debug-${{ github.run_number }}
+        run: |
+          APK="$(find apk -name '*.apk' -print -quit)"
+          test -n "$APK"
+          gh release create "$TAG" \
+            --prerelease \
+            --title "FM-1 Companion debug build #$GITHUB_RUN_NUMBER" \
+            --target "$GITHUB_SHA" \
+            --notes "Debug APK built by the Android CLI from commit ${GITHUB_SHA::7}.
+
+          Install it straight on a phone (Settings → allow unknown apps), then plug the FM-1 in over USB-C.
+
+          - Full build log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            "$APK"

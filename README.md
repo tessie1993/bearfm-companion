@@ -1,5 +1,7 @@
 # Firmware Hub — FM-1 companion app
 
+[![Android CI](https://github.com/tessie1993/bearfm-companion/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/tessie1993/bearfm-companion/actions/workflows/android.yml)
+
 An Android companion for the **M-VAVE FM-1** and its open-firmware family:
 a marketplace of our own firmwares, a local library that flashes them to the
 hardware, a Workbench that combines **engines inside a shell** — the same way
@@ -14,6 +16,12 @@ rail on tablets and foldables), Navigation 3, Room, WorkManager, Hilt.
 ./gradlew :app:assembleDebug        # build
 ./gradlew :app:testDebugUnitTest    # protocol + composer tests
 ```
+
+GitHub Actions runs the same pipeline with the Android CLI: describe the
+project, build the debug APK, run the unit tests and analyse the APK. Locally,
+run `scripts/ci.ps1` on Windows or `scripts/ci.sh` on macOS/Linux with the
+[Android CLI](https://developer.android.com/tools/android-cli) on `PATH`. See
+[`docs/ci.md`](docs/ci.md).
 
 ## What the app does
 
@@ -35,22 +43,40 @@ rail on tablets and foldables), Navigation 3, Room, WorkManager, Hilt.
 - **Studio** — a live surface for the instrument: connect, play the on-screen
   keyboard, edit a DX7 voice (algorithm diagram, feedback, tone, volume),
   mutate the patch with Dice, run a 16-step / 8-track sequencer with per-step
-  ratchets and swing, play diatonic chord pads in any of ten scales, and send
-  physics/fractal modulation (Lorenz, Clifford, a damped pendulum, a pair of
-  entangled oscillators) to CC 1 and CC 74.
+  ratchets and swing, play diatonic chord pads in any of ten scales, and route
+  LFOs, the mod wheel and physics/fractal sources through a modular patch bay.
+  **Play-along**: the FM-1's own keys light up the on-screen keyboard and feed
+  an arpeggiator (six directions, 1–4 octaves, gate, latch) with chord memory,
+  scale lock and MIDI clock out — so the hardware plays the app like a module.
 
 ## The Studio
 
-The Studio keeps **one** USB-MIDI link open for playing. Only one app can hold
-the FM-1's input port, so the Device screen and the flasher close that link
-before they probe or install; the Studio reconnects when you return to it.
+The Studio keeps **one** USB-MIDI link open for playing and parses the incoming
+byte stream itself (`protocol/MidiStream.kt`): USB packets do not line up with
+MIDI messages and the FM-1 uses running status, so a packet-at-a-time parser
+would drop notes. Notes the FM-1 sends are reported as hardware-held keys;
+anything the app plays goes out on channel 9, leaving the hardware's own
+keyboard on channel 1 and the sequencer's eight tracks on channels 1–8.
+
+The **Play** card turns the hardware into a modular controller: press the
+FM-1's keys and the arpeggiator cycles them in the selected direction, over up
+to four octaves, with gate, latch and tempo taken from the Studio. Chord memory
+stacks a diatonic triad, seventh, power or octave chord on every key, and scale
+lock folds both the keys and the chords into the selected mode. Clock out sends
+24 PPQ plus start/stop for gear that follows the Studio.
+
+The **patch bay** is a set of four cables: each takes LFO 1, LFO 2, the physics
+field or the FM-1's mod wheel and sends it, at a chosen depth, to a MIDI CC
+(modulation, brightness, volume or feedback). The physics scope still runs in
+the background so the source is visible even with the cable switched off.
 
 Edits go out as DX7 parameter-change SysEx, not a full VCED dump: the FM-1
 stalls for 20–450 ms on a dump, while single parameter messages apply to the
 next note. A local mirror means only the parameters that actually changed are
-sent. The voice, scale and modulation helpers are pure Kotlin
-(`domain/fm`, `domain/music`, `domain/physics`) and are unit-tested without
-a device.
+sent. The voice, scale, play-along and modulation helpers are pure Kotlin
+(`domain/fm`, `domain/music`, `domain/physics`, `domain/play`) and are
+unit-tested without a device.
+
 
 ## The update protocol (`protocol/`, `hardware/`)
 
@@ -83,12 +109,17 @@ app/src/main/kotlin/com/thefirmwarehub/fm1/
   domain/       catalog + build models, ShellComposer
     fm/           DX7 VCED codec, 32 algorithms, generated voice bank
     music/        scales, chords, quantisation, note names
+    play/         arp cycles, chord memory, scale lock, patch-bay maths
     physics/      Lorenz / Clifford / pendulum / entanglement modulation
   data/         Room library, settings, marketplace client, downloads
   ui/           Material 3 screens: market, workbench, studio, library, device
-    studio/       live link, keyboard, voice, sequencer, theory pads, scope
+    studio/       live link, keyboard, play-along, sequencer, theory, patch bay
   assets/catalog/  engines, shells, marketplace (bundled, offline-ready)
 ```
+
+The firmware side of that contract — which MIDI the FM-1 parses, which it
+sends, the two loader SysEx messages the app refuses, and the voice counts —
+is written up in [`docs/firmware-midi.md`](docs/firmware-midi.md).
 
 ## Notes
 
