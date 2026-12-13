@@ -387,11 +387,12 @@ fun PatchField(
             val from = Offset(leftX, sourceY(route.source.ordinal))
             val to = Offset(rightX, targetY(route.target.ordinal))
             val color = Fm1.Cable[index % Fm1.Cable.size]
+            val sag = 10.dp.toPx() + kotlin.math.abs(to.y - from.y) * 0.35f
             val path = Path().apply {
                 moveTo(from.x, from.y)
                 cubicTo(
-                    from.x + size.width * 0.30f, from.y,
-                    to.x - size.width * 0.30f, to.y,
+                    from.x + size.width * 0.30f, from.y + sag,
+                    to.x - size.width * 0.30f, to.y + sag,
                     to.x, to.y,
                 )
             }
@@ -474,7 +475,7 @@ fun LedMeter(
 fun Wavetable3D(
     levels: IntArray,
     modifier: Modifier = Modifier,
-    frames: Int = 12,
+    frames: Int = 9,
 ) {
     val reduceMotion = rememberReducedMotion()
     val phase = if (reduceMotion) {
@@ -498,8 +499,8 @@ fun Wavetable3D(
         for (f in 0 until count) {
             val t = f / (count - 1f)
             val color = wavetableColor(t)
-            val baseY = size.height * (0.12f + 0.68f * t)
-            val ampY = size.height * (0.20f - 0.06f * t)
+            val baseY = size.height * (0.10f + 0.78f * t)
+            val ampY = size.height * (0.16f - 0.05f * t)
             val x0 = size.width * (0.07f + 0.07f * (1f - t))
             val x1 = size.width * (0.93f - 0.07f * (1f - t))
             val center = t * 5f
@@ -508,13 +509,6 @@ fun Wavetable3D(
                 weights[k] * kotlin.math.exp(-(d * d) / 1.8f)
             }
             val total = amps.sum().coerceAtLeast(0.001f)
-
-            drawLine(
-                Fm1.Line.copy(alpha = 0.25f + 0.25f * t),
-                Offset(x0, baseY),
-                Offset(x1, baseY),
-                1f,
-            )
 
             val path = Path()
             for (i in 0..steps) {
@@ -528,6 +522,21 @@ fun Wavetable3D(
                 val py = baseY - wave * ampY
                 if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
             }
+
+            // Opaque sheet first, so nearer frames occlude the ones behind.
+            val sheet = Path().apply {
+                addPath(path)
+                lineTo(x1, baseY + ampY)
+                lineTo(x0, baseY + ampY)
+                close()
+            }
+            drawPath(sheet, Fm1.Panel.copy(alpha = 0.94f))
+            drawLine(
+                Fm1.Line.copy(alpha = 0.25f + 0.25f * t),
+                Offset(x0, baseY),
+                Offset(x1, baseY),
+                1f,
+            )
             drawPath(path, color.copy(alpha = 0.10f + 0.08f * t), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
             drawPath(path, color.copy(alpha = 0.55f + 0.4f * t), style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
         }

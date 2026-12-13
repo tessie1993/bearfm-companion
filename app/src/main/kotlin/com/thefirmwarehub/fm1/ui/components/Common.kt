@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** A small label chip for metadata (license, kind, size). */
@@ -53,7 +54,9 @@ fun ActionChip(
 ) {
     AssistChip(
         onClick = onClick,
-        label = { Text(text) },
+        label = {
+            Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        },
         modifier = modifier,
         colors = if (selected) {
             AssistChipDefaults.assistChipColors(

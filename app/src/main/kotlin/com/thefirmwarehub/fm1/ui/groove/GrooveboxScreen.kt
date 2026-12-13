@@ -141,7 +141,7 @@ fun GrooveboxScreen(vm: GrooveboxViewModel = hiltViewModel()) {
                                     "PANIC",
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.sp,
-                                    color = Fm1.Cyan,
+                                    color = if (ui.connected) Fm1.Red else Fm1.TextDim,
                                 )
                             }
                         }
@@ -274,12 +274,25 @@ private fun LinkCard(ui: GrooveboxViewModel.Ui, vm: GrooveboxViewModel) {
         if (ui.error != null) {
             Text(ui.error, style = MaterialTheme.typography.bodySmall, color = Fm1.Red)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.connect(null) }, enabled = !ui.connecting) {
-                Text(if (ui.connecting) "Connecting…" else "Connect")
-            }
-            OutlinedButton(onClick = { vm.refreshPorts() }) { Text("Scan") }
-            OutlinedButton(onClick = { vm.disconnect() }, enabled = ui.connected) { Text("Disconnect") }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TinyButton(
+                if (ui.connecting) "connecting" else "connect",
+                onClick = { vm.connect(null) },
+                accent = Fm1.Teal,
+                enabled = !ui.connecting,
+            )
+            TinyButton("scan", onClick = { vm.refreshPorts() })
+            TinyButton(
+                "disconnect",
+                onClick = { vm.disconnect() },
+                accent = Fm1.Red,
+                enabled = ui.connected,
+            )
         }
     }
 }

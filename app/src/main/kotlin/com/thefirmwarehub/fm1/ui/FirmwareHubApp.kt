@@ -22,6 +22,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -37,7 +39,7 @@ import kotlinx.serialization.Serializable
 
 /** Top-level destinations of the app. */
 enum class TopLevel(val label: String, val icon: ImageVector) {
-    MARKET("Marketplace", Icons.Filled.Storefront),
+    MARKET("Market", Icons.Filled.Storefront),
     WORKBENCH("Workbench", Icons.Filled.Extension),
     STUDIO("Studio", Icons.Filled.GraphicEq),
     GROOVEBOX("Groovebox", Icons.Filled.GridView),
@@ -86,7 +88,15 @@ fun FirmwareHubApp() {
             TopLevel.entries.forEach { destination ->
                 item(
                     icon = { Icon(destination.icon, contentDescription = destination.label) },
-                    label = { Text(destination.label) },
+                    label = {
+                        Text(
+                            destination.label,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 10.sp,
+                        )
+                    },
                     selected = destination == current,
                     onClick = { switchTop(destination) },
                 )
