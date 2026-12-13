@@ -310,6 +310,8 @@ private fun TransportCard(ui: GrooveboxViewModel.Ui, vm: GrooveboxViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TinyButton("dice", onClick = { vm.dice() }, accent = Fm1.Magenta)
                 TinyButton("clear", onClick = { vm.clearPattern() })
+                TinyButton("undo", onClick = { vm.undo() }, accent = if (ui.canUndo) Fm1.Cyan else Fm1.TextDim)
+                TinyButton("redo", onClick = { vm.redo() }, accent = if (ui.canRedo) Fm1.Cyan else Fm1.TextDim)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 repeat(Groove.STEPS) { step ->
@@ -584,6 +586,22 @@ private fun DrumCard(ui: GrooveboxViewModel.Ui, vm: GrooveboxViewModel) {
                 onStep = { step -> vm.toggleStep(index, step) },
                 onEuclid = { vm.euclid(index) },
             )
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TinyButton("save slot", onClick = { vm.saveSlot() }, accent = Fm1.Cyan)
+            ui.slotNames.forEachIndexed { index, name ->
+                TinyButton(
+                    name.take(12),
+                    onClick = { vm.loadSlot(index) },
+                    accent = if (ui.slotFilled[index]) Fm1.Cyan else Fm1.TextDim,
+                )
+            }
         }
     }
 }

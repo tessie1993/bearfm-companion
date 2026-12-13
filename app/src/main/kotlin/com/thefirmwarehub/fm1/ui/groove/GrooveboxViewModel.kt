@@ -9,6 +9,9 @@ import com.thefirmwarehub.fm1.domain.groove.GrooveTrack
 import com.thefirmwarehub.fm1.domain.music.Scale
 import com.thefirmwarehub.fm1.domain.music.Theory
 import com.thefirmwarehub.fm1.domain.play.ChordMode
+import com.thefirmwarehub.fm1.domain.session.History
+import com.thefirmwarehub.fm1.domain.session.PatternSlots
+import com.thefirmwarehub.fm1.domain.session.StepPattern
 import com.thefirmwarehub.fm1.hardware.LiveSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -65,12 +68,22 @@ class GrooveboxViewModel @Inject constructor(
         val macros: List<Int> = List(4) { 64 },
         val xyX: Float = 0.5f,
         val xyY: Float = 0.5f,
+        // pattern session
+        val canUndo: Boolean = false,
+        val canRedo: Boolean = false,
+        val slotNames: List<String> = listOf("A · empty", "B · empty", "C · empty", "D · empty"),
+        val slotFilled: List<Boolean> = List(4) { false },
     )
 
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
     private var seqJob: Job? = null
+
+    /** Undo/redo over the step pattern, and the phone-side pattern slots. */
+    private val history = History<List<GrooveTrack>>()
+    private val slots = PatternSlots()
+    private var historyReady = false
 
     init {
         viewModelScope.launch {
@@ -239,46 +252,100 @@ class GrooveboxViewModel @Inject constructor(
 
     // ---- pattern ----------------------------------------------------------
 
-    fun toggleStep(track: Int, step: Int) {
-        _ui.update { s ->
-            val t = s.tracks.getOrNull(track) ?: return@update s
-            val steps = t.steps.toMutableList()
-            steps[step] = !steps[step]
-            s.copy(tracks = s.tracks.toMutableList().also { it[track] = t.copy(steps = steps) })
+    /** Applies a step edit and keeps the previous pattern for undo. */
+    private fun commit(change: (List<GrooveTrack>) -> List<GrooveTrack>) {
+        val s = _ui.value
+        if (!historyReady) {
+            history.reset(s.tracks)
+            historyReady = true
         }
-    }
-
-    fun toggleMute(track: Int) {
-        _ui.update { s ->
-            val t = s.tracks.getOrNull(track) ?: return@update s
-            s.copy(tracks = s.tracks.toMutableList().also { it[track] = t.copy(mute = !t.mute) })
-        }
-    }
-
-    /** Fills a lane with the next euclidean pulse count, cycling 2..8. */
-    fun euclid(track: Int) {
-        _ui.update { s ->
-            val t = s.tracks.getOrNull(track) ?: return@update s
-            val hits = t.steps.count { it }
-            val pulses = if (hits in 2..7) hits + 1 else 2
-            val steps = Groove.euclidean(Groove.STEPS, pulses)
-            s.copy(tracks = s.tracks.toMutableList().also { it[track] = t.copy(steps = steps) })
-        }
-    }
-
-    fun dice() {
-        val rolled = Groove.dice(Ui().tracks.size, System.currentTimeMillis(), density = 0.22)
-        _ui.update { s ->
-            s.copy(
-                tracks = s.tracks.mapIndexed { i, t -> t.copy(steps = rolled.getOrElse(i) { t.steps }) },
+        history.push(change(s.tracks))
+        _ui.update {
+            it.copy(
+                tracks = history.current ?: s.tracks,
+                canUndo = history.canUndo,
+                canRedo = history.canRedo,
             )
         }
     }
 
-    fun clearPattern() {
-        _ui.update { s ->
-            s.copy(tracks = s.tracks.map { it.copy(steps = List(Groove.STEPS) { false }) })
+    fun undo() {
+        val previous = history.undo() ?: return
+        _ui.update { it.copy(tracks = previous, canUndo = history.canUndo, canRedo = history.canRedo) }
+    }
+
+    fun redo() {
+        val next = history.redo() ?: return
+        _ui.update { it.copy(tracks = next, canUndo = history.canUndo, canRedo = history.canRedo) }
+    }
+
+    /** Stores the current pattern in the next phone slot. */
+    fun saveSlot() {
+        val s = _ui.value
+        val hits = s.tracks.sumOf { t -> t.steps.count { it } }
+        slots.save(StepPattern("Beat $hits", s.tracks.map { it.steps }))
+        publishSlots()
+    }
+
+    fun loadSlot(index: Int) {
+        val pattern = slots.load(index) ?: return
+        commit { tracks ->
+            tracks.mapIndexed { i, t -> t.copy(steps = pattern.steps.getOrElse(i) { t.steps }) }
         }
+    }
+
+    fun clearSlot(index: Int) {
+        slots.clear(index)
+        publishSlots()
+    }
+
+    private fun publishSlots() {
+        _ui.update {
+            it.copy(
+                slotNames = slots.names(),
+                slotFilled = slots.slots.map { pattern -> pattern != null },
+            )
+        }
+    }
+
+    fun toggleStep(track: Int, step: Int) = commit { tracks ->
+        tracks.mapIndexed { i, t ->
+            if (i != track) {
+                t
+            } else {
+                val steps = t.steps.toMutableList()
+                steps[step] = !steps[step]
+                t.copy(steps = steps)
+            }
+        }
+    }
+
+    fun toggleMute(track: Int) = commit { tracks ->
+        tracks.mapIndexed { i, t -> if (i == track) t.copy(mute = !t.mute) else t }
+    }
+
+    /** Fills a lane with the next euclidean pulse count, cycling 2..8. */
+    fun euclid(track: Int) = commit { tracks ->
+        tracks.mapIndexed { i, t ->
+            if (i != track) {
+                t
+            } else {
+                val hits = t.steps.count { it }
+                val pulses = if (hits in 2..7) hits + 1 else 2
+                t.copy(steps = Groove.euclidean(Groove.STEPS, pulses))
+            }
+        }
+    }
+
+    fun dice() {
+        val rolled = Groove.dice(Drum.entries.size, System.currentTimeMillis(), density = 0.22)
+        commit { tracks ->
+            tracks.mapIndexed { i, t -> t.copy(steps = rolled.getOrElse(i) { t.steps }) }
+        }
+    }
+
+    fun clearPattern() = commit { tracks ->
+        tracks.map { it.copy(steps = List(Groove.STEPS) { false }) }
     }
 
     // ---- transport --------------------------------------------------------
