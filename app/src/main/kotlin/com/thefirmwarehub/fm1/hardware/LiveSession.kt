@@ -1,12 +1,23 @@
 package com.thefirmwarehub.fm1.hardware
 
 import com.thefirmwarehub.fm1.domain.fm.Dx7
+import com.thefirmwarehub.fm1.protocol.MidiEvent
+import com.thefirmwarehub.fm1.protocol.MidiStreamParser
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,6 +46,24 @@ class LiveSession @Inject constructor(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var listenJob: Job? = null
+
+    /** Every message the FM-1 (or a controller on the link) sends. */
+    private val _events = MutableSharedFlow<MidiEvent>(extraBufferCapacity = 256)
+    val events: SharedFlow<MidiEvent> = _events.asSharedFlow()
+
+    /** Notes held on the FM-1's own keys, for the on-screen keyboard. */
+    private val _hardwareNotes = MutableStateFlow<Set<Int>>(emptySet())
+    val hardwareNotes: StateFlow<Set<Int>> = _hardwareNotes.asStateFlow()
+
+    /** Incoming CC 1, so the patch bay can use the physical wheel. */
+    private val _modWheel = MutableStateFlow(0)
+    val modWheel: StateFlow<Int> = _modWheel.asStateFlow()
+
+    /** Note counts keep a note on the FM-1's keys and on USB from colliding. */
+    private val noteCounts = HashMap<Int, Int>()
+
     /** The edit buffer as last sent, 156 values (155 VCED + operator mask). */
     private var mirror: IntArray? = null
     private val sendLock = Any()
@@ -52,9 +81,12 @@ class LiveSession @Inject constructor(
     suspend fun connect(portFilter: String? = null): Boolean = withContext(Dispatchers.IO) {
         _state.update { it.copy(busy = true, error = null) }
         updater.disconnect()
+        listenJob?.cancel()
+        listenJob = null
         link?.close()
         link = null
         mirror = null
+        clearInput()
         val found = try {
             transport.findAndIdentify(portFilter)
         } catch (e: Exception) {
@@ -72,21 +104,80 @@ class LiveSession @Inject constructor(
                 identity = found.second,
                 port = found.first.portName,
             )
+            startListening(found.first)
             true
         }
     }
 
     fun disconnect() {
+        listenJob?.cancel()
+        listenJob = null
         link?.close()
         link = null
         mirror = null
+        clearInput()
         _state.value = State()
+    }
+
+    // ---- input ------------------------------------------------------------
+
+    /**
+     * Reads the link continuously. The parse is a byte stream: USB packets do
+     * not align with messages, and the FM-1 may use running status.
+     */
+    private fun startListening(opened: MidiLink) {
+        listenJob?.cancel()
+        listenJob = scope.launch {
+            val parser = MidiStreamParser(::receive)
+            try {
+                while (isActive && link === opened && opened.open) {
+                    val packet = opened.read(500) ?: continue
+                    parser.feed(packet)
+                }
+            } catch (_: Exception) {
+                // A closed inbox is the normal end of a link.
+            }
+        }
+    }
+
+    private fun receive(event: MidiEvent) {
+        when (event) {
+            is MidiEvent.NoteOn -> {
+                noteCounts[event.note] = (noteCounts[event.note] ?: 0) + 1
+                publishKeys()
+            }
+            is MidiEvent.NoteOff -> {
+                val left = (noteCounts[event.note] ?: 1) - 1
+                if (left > 0) noteCounts[event.note] = left else noteCounts.remove(event.note)
+                publishKeys()
+            }
+            is MidiEvent.Control -> if (event.controller == 1) _modWheel.value = event.value
+            else -> Unit
+        }
+        _events.tryEmit(event)
+    }
+
+    private fun publishKeys() {
+        _hardwareNotes.value = noteCounts.keys.toSet()
+    }
+
+    private fun clearInput() {
+        noteCounts.clear()
+        _hardwareNotes.value = emptySet()
+        _modWheel.value = 0
     }
 
     // ---- messages ---------------------------------------------------------
 
     private fun raw(bytes: IntArray): Boolean {
         if (bytes.isEmpty()) return false
+        // The firmware treats these two SysEx messages as loader / OTA commands.
+        // Nothing in the app builds them, but never let a controller stream do it.
+        if (bytes.size == 6 && bytes[0] == 0xF0 && bytes[1] == 0x22 && bytes[2] == 0x24 &&
+            bytes[3] == 0x35 && bytes[5] == 0xF7 && (bytes[4] == 0x7D || bytes[4] == 0x7F)
+        ) {
+            return false
+        }
         val l = link ?: return false
         val data = ByteArray(bytes.size) { bytes[it].toByte() }
         return synchronized(sendLock) { l.send(data) }
@@ -106,11 +197,27 @@ class LiveSession @Inject constructor(
         raw(intArrayOf(0xB0 or (channel and 0x0F), controller.coerceIn(0, 127), value.coerceIn(0, 127)))
     }
 
+    /** 24 PPQ clock pulses, for gear that follows the Studio's tempo. */
+    fun clock() = raw(intArrayOf(0xF8))
+
+    fun start() = raw(intArrayOf(0xFA))
+
+    fun stop() = raw(intArrayOf(0xFC))
+
+    /** [value] is -8192..8191, the MIDI range. */
+    fun pitchBend(value: Int, channel: Int = 0) {
+        val v = (value + 8192).coerceIn(0, 16383)
+        raw(intArrayOf(0xE0 or (channel and 0x0F), v and 0x7F, (v shr 7) and 0x7F))
+    }
+
+    fun sustain(on: Boolean, channel: Int = 0) = cc(64, if (on) 127 else 0, channel)
+
     /** The FM-1 ignores CC 120/123, so panic is explicit note-offs on all 16 channels. */
     fun panic() {
         for (ch in 0..15) {
             for (note in 0..127) raw(intArrayOf(0x80 or ch, note, 0))
         }
+        clearInput()
     }
 
     // ---- voice editing ----------------------------------------------------

@@ -9,7 +9,15 @@ import com.thefirmwarehub.fm1.domain.music.Scale
 import com.thefirmwarehub.fm1.domain.music.Theory
 import com.thefirmwarehub.fm1.domain.physics.FractalField
 import com.thefirmwarehub.fm1.domain.physics.FractalKind
+import com.thefirmwarehub.fm1.domain.play.ArpMode
+import com.thefirmwarehub.fm1.domain.play.ChordMode
+import com.thefirmwarehub.fm1.domain.play.LfoWave
+import com.thefirmwarehub.fm1.domain.play.ModSource
+import com.thefirmwarehub.fm1.domain.play.ModTarget
+import com.thefirmwarehub.fm1.domain.play.PatchRoute
+import com.thefirmwarehub.fm1.domain.play.Play
 import com.thefirmwarehub.fm1.hardware.LiveSession
+import com.thefirmwarehub.fm1.protocol.MidiEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +44,28 @@ val STEP_DIVISIONS = listOf(
     StepDivision("1/32", 0.125),
     StepDivision("1/32T", 1.0 / 12.0),
     StepDivision("1/64", 0.0625),
+)
+
+/** Arp rates: the workbench's 1/1 … 1/32T set, without the two slowest. */
+val ARP_RATES = listOf(
+    StepDivision("1/4", 1.0),
+    StepDivision("1/4T", 2.0 / 3.0),
+    StepDivision("1/8", 0.5),
+    StepDivision("1/8T", 1.0 / 3.0),
+    StepDivision("1/16", 0.25),
+    StepDivision("1/16T", 1.0 / 6.0),
+    StepDivision("1/32", 0.125),
+    StepDivision("1/32T", 1.0 / 12.0),
+)
+
+/** LFO cycle lengths in beats, from eight bars down to one beat. */
+val LFO_RATES = listOf(
+    StepDivision("8 bars", 32.0),
+    StepDivision("4 bars", 16.0),
+    StepDivision("2 bars", 8.0),
+    StepDivision("1 bar", 4.0),
+    StepDivision("1/2", 2.0),
+    StepDivision("1 beat", 1.0),
 )
 
 /** One row of the groovebox: a scale degree, an octave and sixteen steps. */
@@ -78,7 +108,27 @@ class StudioViewModel @Inject constructor(
         val ratchet: Int = 1,
         val tracks: List<StudioTrack> = defaultTracks(),
         val fractalKind: FractalKind = FractalKind.LORENZ,
-        val fractalOn: Boolean = false,
+        val modOn: Boolean = false,
+        // play-along
+        val hwKeys: Set<Int> = emptySet(),
+        val heldKeys: Set<Int> = emptySet(),
+        val lastMidi: String? = null,
+        val arpOn: Boolean = false,
+        val arpMode: ArpMode = ArpMode.UP,
+        val arpOctaves: Int = 1,
+        val arpRate: Int = 4,
+        val arpGate: Int = 55,
+        val latch: Boolean = false,
+        val chordMode: ChordMode = ChordMode.OFF,
+        val scaleLock: Boolean = false,
+        val clockOut: Boolean = false,
+        // patch bay
+        val lfoWave: LfoWave = LfoWave.SINE,
+        val lfoRate: Int = 3,
+        val lfoWave2: LfoWave = LfoWave.TRIANGLE,
+        val lfoRate2: Int = 5,
+        val routes: List<PatchRoute> = defaultRoutes(),
+        val modWheel: Int = 0,
     )
 
     private val _ui = MutableStateFlow(Ui())
@@ -93,6 +143,20 @@ class StudioViewModel @Inject constructor(
     private var activeVoice: IntArray = VoiceLibrary.presets[1].voice.copyOf()
     private var seqJob: Job? = null
     private var modJob: Job? = null
+    private var arpJob: Job? = null
+    private var clockJob: Job? = null
+
+    /** Notes the arpeggiator is holding, in the order they were pressed. */
+    private val held = LinkedHashSet<Int>()
+
+    /** Keys physically down, from the app or the FM-1. */
+    private val physical = HashSet<Int>()
+
+    /** What a key press actually sent, so chord notes are released correctly. */
+    private val sentNotes = HashMap<Int, List<Int>>()
+
+    private var arpNote: Int? = null
+    private var lastCc = HashMap<ModTarget, Int>()
 
     init {
         viewModelScope.launch {
@@ -108,6 +172,40 @@ class StudioViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            live.hardwareNotes.collect { keys ->
+                _ui.update { it.copy(hwKeys = keys) }
+            }
+        }
+        viewModelScope.launch {
+            live.modWheel.collect { wheel ->
+                _ui.update { it.copy(modWheel = wheel) }
+            }
+        }
+        viewModelScope.launch {
+            live.events.collect(::onMidi)
+        }
+    }
+
+    // ---- MIDI input -------------------------------------------------------
+
+    private fun onMidi(event: MidiEvent) {
+        when (event) {
+            is MidiEvent.NoteOn -> {
+                _ui.update { it.copy(lastMidi = "${Theory.noteName(event.note)} · ${event.velocity}") }
+                if (event.channel != PERFORM_CHANNEL && _ui.value.arpOn) hold(event.note)
+            }
+            is MidiEvent.NoteOff -> {
+                if (event.channel != PERFORM_CHANNEL && _ui.value.arpOn) release(event.note)
+            }
+            is MidiEvent.Control ->
+                _ui.update { it.copy(lastMidi = "CC ${event.controller} · ${event.value}") }
+            is MidiEvent.PitchBend ->
+                _ui.update { it.copy(lastMidi = "bend ${event.value}") }
+            is MidiEvent.Program ->
+                _ui.update { it.copy(lastMidi = "program ${event.program}") }
+            else -> Unit
+        }
     }
 
     // ---- connection -------------------------------------------------------
@@ -121,6 +219,9 @@ class StudioViewModel @Inject constructor(
 
     fun onLeave() {
         stopSequencer()
+        stopArp()
+        stopModulation()
+        stopClock()
         live.panic()
         live.disconnect()
     }
@@ -160,12 +261,27 @@ class StudioViewModel @Inject constructor(
 
     fun disconnect() {
         stopSequencer()
+        stopArp()
+        stopModulation()
+        stopClock()
         live.panic()
         live.disconnect()
+        _ui.update { it.copy(arpOn = false, modOn = false, clockOut = false, heldKeys = emptySet()) }
     }
 
     fun panic() {
+        stopSequencer()
+        stopArp()
         live.panic()
+    }
+
+    private fun stopClock() {
+        clockJob?.cancel()
+        clockJob = null
+        if (_ui.value.clockOut) {
+            live.stop()
+            _ui.update { it.copy(clockOut = false) }
+        }
     }
 
     // ---- voice ------------------------------------------------------------
@@ -248,17 +364,168 @@ class StudioViewModel @Inject constructor(
         val s = _ui.value
         val notes = Theory.chordMidi(s.rootPc, s.scale, s.octave + 1, degree)
         viewModelScope.launch {
-            notes.forEachIndexed { i, n -> live.noteOn(n, (92 - i * 4).coerceAtLeast(60), 8) }
+            notes.forEachIndexed { i, n -> live.noteOn(n, (92 - i * 4).coerceAtLeast(60), PERFORM_CHANNEL) }
             delay(500)
-            notes.forEach { live.noteOff(it, 8) }
+            notes.forEach { live.noteOff(it, PERFORM_CHANNEL) }
         }
     }
 
-    // ---- keyboard ---------------------------------------------------------
+    // ---- keyboard and play-along ------------------------------------------
 
-    fun noteOn(note: Int, velocity: Int = 100) = live.noteOn(note, velocity, 8)
+    fun noteOn(note: Int, velocity: Int = 100) {
+        val s = _ui.value
+        if (s.arpOn) {
+            hold(note)
+            return
+        }
+        physical.add(note)
+        val notes = Play.chordNotes(note, s.chordMode, s.rootPc, s.scale, s.scaleLock)
+        sentNotes[note] = notes
+        notes.forEach { live.noteOn(it, velocity, PERFORM_CHANNEL) }
+        _ui.update { it.copy(heldKeys = physical.toSet()) }
+    }
 
-    fun noteOff(note: Int) = live.noteOff(note, 8)
+    fun noteOff(note: Int) {
+        if (_ui.value.arpOn) {
+            release(note)
+            return
+        }
+        physical.remove(note)
+        (sentNotes.remove(note) ?: listOf(note)).forEach { live.noteOff(it, PERFORM_CHANNEL) }
+        _ui.update { it.copy(heldKeys = physical.toSet()) }
+    }
+
+    fun toggleArp() {
+        val on = !_ui.value.arpOn
+        sentNotes.values.flatten().forEach { live.noteOff(it, PERFORM_CHANNEL) }
+        sentNotes.clear()
+        physical.clear()
+        held.clear()
+        _ui.update { it.copy(arpOn = on, heldKeys = emptySet()) }
+        if (on) restartArp() else stopArp()
+    }
+
+    fun setArpMode(mode: ArpMode) {
+        _ui.update { it.copy(arpMode = mode) }
+        restartArp()
+    }
+
+    fun setArpOctaves(octaves: Int) {
+        _ui.update { it.copy(arpOctaves = octaves.coerceIn(1, 4)) }
+        restartArp()
+    }
+
+    fun setArpRate(index: Int) {
+        _ui.update { it.copy(arpRate = index.coerceIn(0, ARP_RATES.lastIndex)) }
+    }
+
+    fun setArpGate(gate: Int) {
+        _ui.update { it.copy(arpGate = gate.coerceIn(5, 95)) }
+    }
+
+    fun toggleLatch() {
+        val on = !_ui.value.latch
+        _ui.update { it.copy(latch = on) }
+        if (!on) {
+            held.retainAll(physical)
+            if (held.isEmpty()) stopArp()
+        }
+    }
+
+    fun setChord(mode: ChordMode) = _ui.update { it.copy(chordMode = mode) }
+
+    fun toggleScaleLock() = _ui.update { it.copy(scaleLock = !it.scaleLock) }
+
+    private fun hold(note: Int) {
+        val s = _ui.value
+        if (s.latch && physical.isEmpty()) {
+            held.clear()
+            arpNote?.let { live.noteOff(it, PERFORM_CHANNEL) }
+            arpNote = null
+        }
+        physical.add(note)
+        held.add(note)
+        _ui.update { it.copy(heldKeys = physical.toSet()) }
+        restartArp()
+    }
+
+    private fun release(note: Int) {
+        physical.remove(note)
+        if (!_ui.value.latch) {
+            held.remove(note)
+            if (held.isEmpty()) stopArp()
+        }
+        _ui.update { it.copy(heldKeys = physical.toSet()) }
+    }
+
+    private fun restartArp() {
+        if (!_ui.value.arpOn) return
+        if (held.isEmpty()) {
+            stopArp()
+            return
+        }
+        if (arpJob?.isActive == true) return
+        arpJob = viewModelScope.launch(Dispatchers.Default) {
+            var cycle = Play.arpCycle(held.toList(), _ui.value.arpOctaves, _ui.value.arpMode)
+            var index = 0
+            try {
+                while (isActive) {
+                    val s = _ui.value
+                    if (!s.arpOn || held.isEmpty()) break
+                    if (cycle.isEmpty() || index >= cycle.size) {
+                        cycle = Play.arpCycle(held.toList(), s.arpOctaves, s.arpMode)
+                        index = 0
+                        if (cycle.isEmpty()) break
+                    }
+                    val note = Play.lock(cycle[index], s.scaleLock, s.rootPc, s.scale)
+                    val stepMs = 60_000.0 / s.bpm * ARP_RATES[s.arpRate].beats
+                    val gate = (stepMs * s.arpGate / 100.0).toLong().coerceAtLeast(12)
+                    arpNote = note
+                    live.noteOn(note, 100, PERFORM_CHANNEL)
+                    delay(gate)
+                    live.noteOff(note, PERFORM_CHANNEL)
+                    arpNote = null
+                    delay((stepMs - gate).toLong().coerceAtLeast(8))
+                    index++
+                }
+            } finally {
+                arpNote?.let { live.noteOff(it, PERFORM_CHANNEL) }
+                arpNote = null
+            }
+        }
+    }
+
+    private fun stopArp() {
+        arpJob?.cancel()
+        arpJob = null
+        arpNote?.let { live.noteOff(it, PERFORM_CHANNEL) }
+        arpNote = null
+    }
+
+    // ---- MIDI clock out ---------------------------------------------------
+
+    fun toggleClock() {
+        val on = !_ui.value.clockOut
+        _ui.update { it.copy(clockOut = on) }
+        clockJob?.cancel()
+        clockJob = null
+        if (on) {
+            live.start()
+            clockJob = viewModelScope.launch(Dispatchers.Default) {
+                var nextAt = System.nanoTime()
+                while (isActive) {
+                    val interval = 60_000_000_000.0 / _ui.value.bpm / 24.0
+                    val wait = nextAt - System.nanoTime()
+                    if (wait > 0) delay((wait / 1_000_000).coerceAtLeast(1))
+                    live.clock()
+                    nextAt += interval.toLong()
+                    if (nextAt < System.nanoTime()) nextAt = System.nanoTime()
+                }
+            }
+        } else {
+            live.stop()
+        }
+    }
 
     // ---- sequencer --------------------------------------------------------
 
@@ -368,34 +635,89 @@ class StudioViewModel @Inject constructor(
         }
     }
 
-    // ---- physics modulation ----------------------------------------------
+    // ---- modular patch bay ------------------------------------------------
 
     fun setFractal(kind: FractalKind) {
         _ui.update { it.copy(fractalKind = kind) }
-        if (_ui.value.fractalOn) restartModulation()
+        if (_ui.value.modOn) restartModulation()
     }
 
-    fun toggleFractal() {
-        val on = !_ui.value.fractalOn
-        _ui.update { it.copy(fractalOn = on) }
+    fun toggleMod() {
+        val on = !_ui.value.modOn
+        _ui.update { it.copy(modOn = on) }
         if (on) restartModulation() else stopModulation()
+    }
+
+    fun setLfoWave(wave: LfoWave, second: Boolean = false) = _ui.update {
+        if (second) it.copy(lfoWave2 = wave) else it.copy(lfoWave = wave)
+    }
+
+    fun setLfoRate(index: Int, second: Boolean = false) = _ui.update {
+        val i = index.coerceIn(0, LFO_RATES.lastIndex)
+        if (second) it.copy(lfoRate2 = i) else it.copy(lfoRate = i)
+    }
+
+    fun cycleRouteSource(index: Int) = _ui.update { s ->
+        val route = s.routes.getOrNull(index) ?: return@update s
+        val next = ModSource.entries[(route.source.ordinal + 1) % ModSource.entries.size]
+        s.copy(routes = s.routes.toMutableList().also { it[index] = route.copy(source = next) })
+    }
+
+    fun cycleRouteTarget(index: Int) = _ui.update { s ->
+        val route = s.routes.getOrNull(index) ?: return@update s
+        val next = ModTarget.entries[(route.target.ordinal + 1) % ModTarget.entries.size]
+        s.copy(routes = s.routes.toMutableList().also { it[index] = route.copy(target = next) })
+    }
+
+    fun setRouteDepth(index: Int, depth: Int) = _ui.update { s ->
+        val route = s.routes.getOrNull(index) ?: return@update s
+        s.copy(
+            routes = s.routes.toMutableList()
+                .also { it[index] = route.copy(depth = depth.coerceIn(0, 100)) },
+        )
+    }
+
+    fun toggleRoute(index: Int) = _ui.update { s ->
+        val route = s.routes.getOrNull(index) ?: return@update s
+        s.copy(routes = s.routes.toMutableList().also { it[index] = route.copy(on = !route.on) })
     }
 
     private fun restartModulation() {
         stopModulation()
         modJob = viewModelScope.launch(Dispatchers.Default) {
             val field = FractalField(_ui.value.fractalKind, System.currentTimeMillis())
+            var phase1 = 0.0
+            var phase2 = 0.0
+            var last = System.nanoTime()
             while (isActive) {
+                val s = _ui.value
+                val now = System.nanoTime()
+                val dt = ((now - last) / 1_000_000_000.0).coerceIn(0.0, 0.25)
+                last = now
+                val cycle1 = 60.0 / s.bpm * LFO_RATES[s.lfoRate].beats
+                val cycle2 = 60.0 / s.bpm * LFO_RATES[s.lfoRate2].beats
+                phase1 = (phase1 + dt / cycle1) % 1.0
+                phase2 = (phase2 + dt / cycle2) % 1.0
                 val (a, b) = field.nextPair()
                 _modA.value = a
                 _modB.value = b
-                if (_ui.value.connected) {
-                    live.cc(1, (a * 127).toInt().coerceIn(0, 127))
-                    if (_ui.value.fractalKind == FractalKind.ENTANGLEMENT) {
-                        live.cc(74, (b * 127).toInt().coerceIn(0, 127))
+                if (s.modOn) {
+                    val sources = mapOf(
+                        ModSource.LFO1 to Play.lfo(s.lfoWave, phase1),
+                        ModSource.LFO2 to Play.lfo(s.lfoWave2, phase2),
+                        ModSource.PHYSICS to a,
+                        ModSource.MOD_WHEEL to (s.modWheel / 127f),
+                    )
+                    for (route in s.routes) {
+                        if (!route.on) continue
+                        val value = Play.cc(sources[route.source] ?: 0f, route.depth)
+                        if (lastCc[route.target] != value) {
+                            live.cc(route.target.cc, value)
+                            lastCc[route.target] = value
+                        }
                     }
                 }
-                delay(48)
+                delay(24)
             }
         }
     }
@@ -403,6 +725,7 @@ class StudioViewModel @Inject constructor(
     private fun stopModulation() {
         modJob?.cancel()
         modJob = null
+        lastCc.clear()
         _modA.value = 0.5f
         _modB.value = 0.5f
     }
@@ -410,6 +733,8 @@ class StudioViewModel @Inject constructor(
     override fun onCleared() {
         seqJob?.cancel()
         modJob?.cancel()
+        arpJob?.cancel()
+        clockJob?.cancel()
         live.panic()
         live.disconnect()
         super.onCleared()
@@ -417,6 +742,14 @@ class StudioViewModel @Inject constructor(
 
     companion object {
         const val STEPS = 16
+        const val PERFORM_CHANNEL = 8
+
+        fun defaultRoutes(): List<PatchRoute> = listOf(
+            PatchRoute(ModSource.LFO1, ModTarget.MOD_WHEEL, 35, true),
+            PatchRoute(ModSource.LFO2, ModTarget.BRIGHTNESS, 30, false),
+            PatchRoute(ModSource.PHYSICS, ModTarget.MOD_WHEEL, 50, false),
+            PatchRoute(ModSource.MOD_WHEEL, ModTarget.BRIGHTNESS, 70, false),
+        )
 
         fun defaultTracks(): List<StudioTrack> {
             fun pattern(vararg on: Int) = List(STEPS) { it in on }

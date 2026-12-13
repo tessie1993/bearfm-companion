@@ -58,7 +58,7 @@ class MidiLink(
         }
     }
 
-    /** The next complete SysEx message, or null after [timeoutMs] of silence. */
+    /** The next packet of MIDI bytes, or null after [timeoutMs] of silence. */
     suspend fun read(timeoutMs: Long): ByteArray? {
         if (!open) return null
         val pkt = withTimeoutOrNull(timeoutMs) { inbox.receive() }
