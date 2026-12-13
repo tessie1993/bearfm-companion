@@ -15,6 +15,8 @@ import com.thefirmwarehub.fm1.domain.music.Theory
 import com.thefirmwarehub.fm1.domain.patch.PatchLibrary
 import com.thefirmwarehub.fm1.domain.physics.FractalField
 import com.thefirmwarehub.fm1.domain.physics.FractalKind
+import com.thefirmwarehub.fm1.domain.poly.PolyRing
+import com.thefirmwarehub.fm1.domain.poly.Polyrhythm
 import com.thefirmwarehub.fm1.domain.play.ArpMode
 import com.thefirmwarehub.fm1.domain.play.ChordMode
 import com.thefirmwarehub.fm1.domain.play.LfoWave
@@ -140,6 +142,9 @@ class StudioViewModel @Inject constructor(
         val motionRecording: Boolean = false,
         val motionLooping: Boolean = false,
         val motionPoints: Int = 0,
+        // polyrhythm
+        val polyOn: Boolean = false,
+        val polyRotation: Float = 0f,
     )
 
     private val _ui = MutableStateFlow(Ui())
@@ -179,6 +184,17 @@ class StudioViewModel @Inject constructor(
     /** Records a knob gesture and loops it back out as CC1. */
     private val motion = MotionRecorder()
     private var motionJob: Job? = null
+
+    /** Four rings of orbiting dots; each dot crossing the top plays a note. */
+    private val poly = Polyrhythm(
+        listOf(
+            PolyRing(3),
+            PolyRing(4, noteOffset = 4),
+            PolyRing(5, noteOffset = 7),
+            PolyRing(7, noteOffset = 11),
+        ),
+    )
+    private var polyJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -245,6 +261,7 @@ class StudioViewModel @Inject constructor(
         stopModulation()
         stopClock()
         stopMotionLoop()
+        stopPoly()
         live.panic()
         live.disconnect()
     }
@@ -800,6 +817,51 @@ class StudioViewModel @Inject constructor(
         motionJob = null
     }
 
+    // ---- polyrhythm -------------------------------------------------------
+
+    fun togglePoly() {
+        val on = !_ui.value.polyOn
+        _ui.update { it.copy(polyOn = on) }
+        if (on) startPoly() else stopPoly()
+    }
+
+    private fun startPoly() {
+        if (polyJob?.isActive == true) return
+        polyJob = viewModelScope.launch(Dispatchers.Default) {
+            var rotation = _ui.value.polyRotation.toDouble()
+            var last = System.nanoTime()
+            val active = HashMap<Int, Long>()
+            try {
+                while (isActive) {
+                    val now = System.nanoTime()
+                    val dt = ((now - last) / 1_000_000_000.0).coerceIn(0.0, 0.25)
+                    last = now
+                    val prev = rotation
+                    rotation = (rotation + dt / POLY_SECONDS_PER_TURN) % 1.0
+                    val nowMs = System.currentTimeMillis()
+                    for (dot in poly.triggers(prev, rotation)) {
+                        live.noteOn(dot.note, 96, PERFORM_CHANNEL)
+                        active[dot.note] = nowMs
+                    }
+                    val due = active.filterValues { nowMs - it >= 90 }.keys.toList()
+                    for (note in due) {
+                        active.remove(note)
+                        live.noteOff(note, PERFORM_CHANNEL)
+                    }
+                    _ui.update { it.copy(polyRotation = rotation.toFloat()) }
+                    delay(33)
+                }
+            } finally {
+                active.keys.forEach { live.noteOff(it, PERFORM_CHANNEL) }
+            }
+        }
+    }
+
+    private fun stopPoly() {
+        polyJob?.cancel()
+        polyJob = null
+    }
+
     private fun restartModulation() {
         stopModulation()
         modJob = viewModelScope.launch(Dispatchers.Default) {
@@ -863,6 +925,7 @@ class StudioViewModel @Inject constructor(
         arpJob?.cancel()
         clockJob?.cancel()
         motionJob?.cancel()
+        polyJob?.cancel()
         live.panic()
         live.disconnect()
         super.onCleared()
@@ -871,6 +934,9 @@ class StudioViewModel @Inject constructor(
     companion object {
         const val STEPS = 16
         const val PERFORM_CHANNEL = 8
+
+        /** One revolution of the polyrhythm rings. */
+        const val POLY_SECONDS_PER_TURN = 8.0
 
         fun defaultRoutes(): List<PatchRoute> = listOf(
             PatchRoute(ModSource.LFO1, ModTarget.MOD_WHEEL, 35, true),

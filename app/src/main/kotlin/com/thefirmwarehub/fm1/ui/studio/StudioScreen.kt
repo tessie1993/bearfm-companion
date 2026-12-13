@@ -52,14 +52,14 @@ import com.thefirmwarehub.fm1.domain.play.LfoWave
 
 /** One colour per sequencer row, so tracks stay recognisable at a glance. */
 private val TrackColors = listOf(
-    Color(0xFF22D3EE),
-    Color(0xFF7C5CFF),
-    Color(0xFFF472B6),
-    Color(0xFFF59E0B),
-    Color(0xFF34D399),
-    Color(0xFF60A5FA),
-    Color(0xFFA3E635),
-    Color(0xFFFB7185),
+    Fm1.Cyan,
+    Fm1.Violet,
+    Fm1.Magenta,
+    Fm1.Amber,
+    Fm1.Green,
+    Fm1.Blue,
+    Fm1.Teal,
+    Fm1.Red,
 )
 
 /**
@@ -144,7 +144,7 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             ConnectionCard(ui, vm)
                             VoiceCard(ui, vm)
@@ -156,10 +156,11 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             PatchBayCard(ui, vm)
                             MotionCard(ui, vm)
+                            PolyrhythmCard(ui, vm)
                             SequencerCard(ui, vm)
                             TheoryCard(ui, vm)
                             KeyboardCard(ui, vm)
@@ -172,7 +173,7 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                         Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ConnectionCard(ui, vm)
                         VoiceCard(ui, vm)
@@ -180,6 +181,7 @@ fun StudioScreen(vm: StudioViewModel = hiltViewModel()) {
                         LfoCard(ui, vm)
                         PatchBayCard(ui, vm)
                         MotionCard(ui, vm)
+                        PolyrhythmCard(ui, vm)
                         SequencerCard(ui, vm)
                         TheoryCard(ui, vm)
                         KeyboardCard(ui, vm)
@@ -278,7 +280,7 @@ private fun VoiceCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
             Modifier
                 .fillMaxWidth()
                 .height(104.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AlgorithmDiagram(
                 algorithm = ui.algorithm,
@@ -307,9 +309,9 @@ private fun VoiceCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FmKnob("alg", ui.algorithm, 1, 32, { vm.setAlgorithm(it) }, accent = Fm1.Cyan)
-            FmKnob("fb", ui.feedback, 0, 7, { vm.setFeedback(it) }, accent = Fm1.Magenta)
-            FmKnob("tone", ui.brightness, 0, 127, { vm.setBrightness(it) }, accent = Fm1.Teal)
-            FmKnob("vol", ui.volume, 0, 127, { vm.setVolume(it) }, accent = Fm1.Amber)
+            FmKnob("fb", ui.feedback, 0, 7, { vm.setFeedback(it) }, accent = Fm1.Cyan)
+            FmKnob("tone", ui.brightness, 0, 127, { vm.setBrightness(it) }, accent = Fm1.Cyan)
+            FmKnob("vol", ui.volume, 0, 127, { vm.setVolume(it) }, accent = Fm1.Cyan)
         }
     }
 }
@@ -667,6 +669,35 @@ private fun MotionCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Polyrhythm
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun PolyrhythmCard(ui: StudioViewModel.Ui, vm: StudioViewModel) {
+    ModuleCard(
+        title = "Polyrhythm",
+        subtitle = "3 · 4 · 5 · 7 orbits · one note per dot",
+        accent = Fm1.Violet,
+        running = ui.polyOn,
+        trailing = {
+            TinyButton(
+                if (ui.polyOn) "Stop" else "Play",
+                onClick = { vm.togglePoly() },
+                accent = if (ui.polyOn) Fm1.Red else Fm1.Violet,
+            )
+        },
+    ) {
+        PolyScope(
+            rings = listOf(3, 4, 5, 7),
+            rotation = ui.polyRotation,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp),
+        )
     }
 }
 

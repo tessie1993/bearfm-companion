@@ -49,12 +49,13 @@ run `scripts/ci.ps1` on Windows or `scripts/ci.sh` on macOS/Linux with the
   **Play-along**: the FM-1's own keys light up the on-screen keyboard and feed
   an arpeggiator (six directions, 1–4 octaves, gate, latch) with chord memory,
   scale lock and MIDI clock out — so the hardware plays the app like a module.
+  A **polyrhythm** ring sequencer orbits 3/4/5/7 pulses and plays a note per dot.
 - **Groovebox** — a drum machine and performance surface, tabbed like the
   firmware: a 4×4 pad matrix (eight drums + eight diatonic chords) with macro
   knobs and an XY modulation pad, a 16-step / eight-lane sequencer with
-  euclidean fills, and an eight-strip mixer (level, pan, tone) over the same
-  live link. Any MIDI device can drive the link; an FM-1 is preferred when
-  present.
+  euclidean fills, undo/redo and four pattern slots, and an eight-strip mixer
+  (level, pan, tone) over the same live link. Any MIDI device can drive the
+  link; an FM-1 is preferred when present.
 
 ## The Studio
 
@@ -150,3 +151,7 @@ is written up in [`docs/firmware-midi.md`](docs/firmware-midi.md).
   install protocol are ported from GPL-3.0 projects; see `NOTICE.md` for the
   attribution. No commercial voice bank is included — the Studio's presets are
   generated from the DX7 INIT voice.
+- **Design references**: the FM-1 community's tools informed the interaction
+  design (not the code): Lupe (`sgerstl/fm1-ipad`), SLOOP for FM-1
+  (`jahlib/sloop-fm1-go`), EFM Rack, the FM-1 Emulator and the firmware's own
+  screen language. All are GPL-3.0 or open-licensed; check them out.

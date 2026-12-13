@@ -174,7 +174,7 @@ fun GrooveboxScreen(vm: GrooveboxViewModel = hiltViewModel()) {
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             LinkCard(ui, vm)
                             TransportCard(ui, vm)
@@ -182,27 +182,38 @@ fun GrooveboxScreen(vm: GrooveboxViewModel = hiltViewModel()) {
                         Column(
                             Modifier
                                 .weight(1f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState()),
+                                .fillMaxHeight(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             TabBar(tab) { tab = it }
-                            content()
-                            Spacer(Modifier.height(16.dp))
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                content()
+                                Spacer(Modifier.height(16.dp))
+                            }
                         }
                     }
                 } else {
                     Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        LinkCard(ui, vm)
-                        TransportCard(ui, vm)
                         TabBar(tab) { tab = it }
-                        content()
-                        Spacer(Modifier.height(16.dp))
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            LinkCard(ui, vm)
+                            TransportCard(ui, vm)
+                            content()
+                            Spacer(Modifier.height(16.dp))
+                        }
                     }
                 }
             }
@@ -225,6 +236,7 @@ private fun TabBar(tab: Int, onTab: (Int) -> Unit) {
                 label,
                 onClick = { onTab(index) },
                 accent = if (index == tab) Fm1.Cyan else Fm1.TextDim,
+                selected = index == tab,
             )
         }
     }
@@ -341,7 +353,7 @@ private fun TransportCard(ui: GrooveboxViewModel.Ui, vm: GrooveboxViewModel) {
                 fontFamily = FontFamily.Monospace,
                 color = if (ui.playing) Fm1.Amber else Fm1.TextDim,
             )
-            LedMeter(if (ui.playing) 0.7f else 0.08f, accent = Fm1.Green)
+            LedMeter(ui.activity.maxOrNull() ?: 0f, accent = Fm1.Green)
         }
     }
 }
@@ -483,7 +495,7 @@ private fun MatrixPad(
         modifier = modifier.height(56.dp),
         shape = RoundedCornerShape(6.dp),
         color = if (selected) color.copy(alpha = 0.22f) else Fm1.PanelRaised,
-        border = BorderStroke(1.dp, color.copy(alpha = if (selected) 0.9f else 0.4f)),
+        border = BorderStroke(if (selected) 2.dp else 1.dp, color.copy(alpha = if (selected) 0.9f else 0.4f)),
     ) {
         Column(
             Modifier
@@ -491,13 +503,7 @@ private fun MatrixPad(
                 .fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("P", fontSize = 7.sp, color = Fm1.TextDim)
-                Text("M/S", fontSize = 7.sp, color = Fm1.TextDim)
-            }
+            Spacer(Modifier.height(2.dp))
             Text(
                 title,
                 fontSize = 9.sp,

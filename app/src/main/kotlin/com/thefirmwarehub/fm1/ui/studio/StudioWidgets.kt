@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -272,7 +274,7 @@ fun AlgorithmDiagram(
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
                 style = Stroke(1.dp.toPx()),
             )
-            paint.color = if (carrier) android.graphics.Color.WHITE
+            paint.color = if (carrier) android.graphics.Color.rgb(0, 33, 42)
             else onSurfaceVariant.toArgbCompat()
             drawContext.canvas.nativeCanvas.drawText(
                 op.toString(),
@@ -311,16 +313,21 @@ fun SpectralTrail(
     modifier: Modifier = Modifier,
     accent: Color = MaterialTheme.colorScheme.secondary,
 ) {
-    val transition = rememberInfiniteTransition(label = "spectral")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "phase",
-    )
+    val reduceMotion = rememberReducedMotion()
+    val phase = if (reduceMotion) {
+        0.3f
+    } else {
+        val transition = rememberInfiniteTransition(label = "spectral")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "phase",
+        ).value
+    }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(modifier) {
@@ -412,7 +419,7 @@ fun StepGrid(
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (track.mute) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        color = if (track.mute) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                         else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.width(42.dp),
                     )
@@ -779,22 +786,42 @@ fun TinyButton(
     modifier: Modifier = Modifier,
     accent: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true,
+    selected: Boolean? = null,
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(enabled = enabled, onClick = onClick),
-        color = accent.copy(alpha = if (enabled) 0.14f else 0.05f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = if (enabled) 0.4f else 0.12f)),
-        shape = RoundedCornerShape(9.dp),
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                selected?.let { this.selected = it }
+            },
+        color = accent.copy(
+            alpha = when {
+                !enabled -> 0.05f
+                selected == true -> 0.28f
+                else -> 0.14f
+            },
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            accent.copy(
+                alpha = when {
+                    !enabled -> 0.12f
+                    selected == true -> 0.85f
+                    else -> 0.4f
+                },
+            ),
+        ),
+        shape = RoundedCornerShape(6.dp),
     ) {
         Text(
             text.uppercase(),
             style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.7.sp,
             color = if (enabled) accent else accent.copy(alpha = 0.4f),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
         )
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,7 +70,7 @@ object Fm1 {
     val PanelRaised = Color(0xFF161E27)
     val Line = Color(0xFF1F2B36)
     val Text = Color(0xFFDCE6EC)
-    val TextDim = Color(0xFF7C8B96)
+    val TextDim = Color(0xFF9AA9B5)
     val Cyan = Color(0xFF22D3EE)
     val Teal = Color(0xFF2DD4BF)
     val Magenta = Color(0xFFF472B6)
@@ -187,7 +189,7 @@ fun ModuleCard(
                             Text(
                                 subtitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 color = Fm1.TextDim,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -218,7 +220,7 @@ fun StatusPill(running: Boolean, label: String? = null) {
         Spacer(Modifier.width(4.dp))
         Text(
             (label ?: if (running) "Running" else "Stopped").uppercase(),
-            fontSize = 8.sp,
+            fontSize = 9.sp,
             letterSpacing = 0.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = color,
@@ -252,7 +254,7 @@ fun FmKnob(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             label.uppercase(),
-            fontSize = 8.sp,
+            fontSize = 9.sp,
             letterSpacing = 0.6.sp,
             color = Fm1.TextDim,
             maxLines = 1,
@@ -310,7 +312,7 @@ fun FmKnob(
         }
         Text(
             valueText,
-            fontSize = 9.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
             color = accent,
@@ -373,8 +375,8 @@ fun PatchField(
         val targets = ModTarget.entries
         val jack = 5.dp.toPx()
         val padY = 12.dp.toPx()
-        val leftX = 34.dp.toPx()
-        val rightX = size.width - 34.dp.toPx()
+        val leftX = 40.dp.toPx()
+        val rightX = size.width - 40.dp.toPx()
         val height = size.height - padY * 2
         fun sourceY(i: Int) = padY + height * i / (sources.size - 1f).coerceAtLeast(1f)
         fun targetY(i: Int) = padY + height * i / (targets.size - 1f).coerceAtLeast(1f)
@@ -410,8 +412,8 @@ fun PatchField(
 
         // labels, with the platform paint like the other diagrams
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        paint.textSize = 7.sp.toPx()
-        paint.color = android.graphics.Color.argb(190, 124, 139, 150)
+        paint.textSize = 9.sp.toPx()
+        paint.color = android.graphics.Color.argb(235, 154, 169, 181)
         paint.textAlign = android.graphics.Paint.Align.RIGHT
         sources.forEachIndexed { i, s ->
             drawContext.canvas.nativeCanvas.drawText(
@@ -474,16 +476,21 @@ fun Wavetable3D(
     modifier: Modifier = Modifier,
     frames: Int = 12,
 ) {
-    val transition = rememberInfiniteTransition(label = "wavetable")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "phase",
-    )
+    val reduceMotion = rememberReducedMotion()
+    val phase = if (reduceMotion) {
+        0.25f
+    } else {
+        val transition = rememberInfiniteTransition(label = "wavetable")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(9000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "phase",
+        ).value
+    }
     Canvas(modifier) {
         val steps = 110
         val count = frames.coerceIn(3, 24)
@@ -538,6 +545,58 @@ internal fun wavetableColor(t: Float): Color {
         WavetableColors[index + 1],
         scaled - index,
     )
+}
+
+/** True when the system's animator duration scale is zero (reduce motion). */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        android.provider.Settings.Global.getFloat(
+            context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }
+}
+
+/**
+ * The polyrhythm rings: one circle per pulse count, a dot for every pulse,
+ * all orbiting the same centre. The vertical line at the top is the trigger.
+ */
+@Composable
+fun PolyScope(
+    rings: List<Int>,
+    rotation: Float,
+    modifier: Modifier = Modifier,
+    colors: List<Color> = Fm1.Cable,
+) {
+    Canvas(modifier) {
+        if (rings.isEmpty()) return@Canvas
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val maxRadius = size.minDimension / 2f - 8.dp.toPx()
+        rings.forEachIndexed { ringIndex, pulses ->
+            val radius = maxRadius * (ringIndex + 1) / rings.size
+            val color = colors[ringIndex % colors.size]
+            drawCircle(color.copy(alpha = 0.18f), radius, center, style = Stroke(1.dp.toPx()))
+            repeat(pulses.coerceAtLeast(1)) { i ->
+                val phase = ((rotation + i.toDouble() / pulses) % 1.0 + 1.0) % 1.0
+                val angle = phase * 2 * Math.PI - Math.PI / 2
+                val dot = Offset(
+                    center.x + (radius * cos(angle)).toFloat(),
+                    center.y + (radius * sin(angle)).toFloat(),
+                )
+                drawCircle(color.copy(alpha = 0.16f), 6.dp.toPx(), dot)
+                drawCircle(color, 2.5.dp.toPx(), dot)
+            }
+        }
+        drawLine(
+            Fm1.Text.copy(alpha = 0.35f),
+            Offset(center.x, 0f),
+            Offset(center.x, size.height),
+            1.dp.toPx(),
+        )
+    }
 }
 
 /**
